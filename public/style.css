@@ -3,10 +3,11 @@
    Aesthetic: Linear / Raycast / Vercel Pro Tooling
    Typography: Inter + JetBrains Mono
    Features:
-   - Dynamic Mouse Follower Ambient Glow
+   - High-Precision Custom Dual Cursor (Dot + Fluid Dynamic Ring)
+   - Velocity-based cursor stretching & comet particle sparks
+   - Magnetic snap on buttons, chips, and links
    - Dual Theme: High-Contrast Dark Mode & Crisp Clean Light Mode
    - Interactive 3D Card Parallax Tilt with Cursor Spotlight
-   - Spring Transitions & Micro-Animations
 -------------------------------------------------------------------------- */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
@@ -31,8 +32,10 @@
   --accent-hover: #1d4ed8;
   --accent-light: #60a5fa;
   --accent-glow: rgba(37, 99, 235, 0.25);
-  --cursor-glow-color: rgba(37, 99, 235, 0.16);
-  --card-spotlight: rgba(255, 255, 255, 0.04);
+  --cursor-ring-color: #60a5fa;
+  --cursor-dot-color: #38bdf8;
+  --cursor-particle-color: rgba(96, 165, 250, 0.7);
+  --card-spotlight: rgba(255, 255, 255, 0.05);
 
   --success: #10b981;
   --success-bg: rgba(16, 185, 129, 0.12);
@@ -72,9 +75,11 @@
 
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
-  --accent-light: #3b82f6;
+  --accent-light: #2563eb;
   --accent-glow: rgba(37, 99, 235, 0.15);
-  --cursor-glow-color: rgba(37, 99, 235, 0.08);
+  --cursor-ring-color: #2563eb;
+  --cursor-dot-color: #1d4ed8;
+  --cursor-particle-color: rgba(37, 99, 235, 0.6);
   --card-spotlight: rgba(37, 99, 235, 0.05);
 
   --success: #059669;
@@ -108,26 +113,81 @@ body {
   position: relative;
   overflow-x: hidden;
   background-image: 
-    radial-gradient(circle at 50% 0%, var(--cursor-glow-color) 0%, transparent 45%),
     linear-gradient(to right, rgba(128, 128, 128, 0.04) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(128, 128, 128, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-size: 32px 32px, 32px 32px;
+  cursor: default;
 }
 
-/* --- Ambient Mouse Follower Glow (Interactive on Mouse Move) --- */
-.cursor-follower-glow {
+/* Hide default cursor on desktop for interactive custom cursor */
+@media (hover: hover) and (pointer: fine) {
+  body, a, button, .btn, .sample-chip {
+    cursor: none !important;
+  }
+}
+
+/* --- 1. Custom Precision Dual Cursor Elements --- */
+.custom-cursor-dot {
   position: fixed;
-  top: -150px;
-  left: -150px;
-  width: 300px;
-  height: 300px;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  background-color: var(--cursor-dot-color);
   border-radius: 50%;
-  background: radial-gradient(circle, var(--cursor-glow-color) 0%, transparent 70%);
-  filter: blur(40px);
   pointer-events: none;
-  z-index: 1;
-  opacity: 0.8;
+  z-index: 99999;
+  opacity: 0;
+  box-shadow: 0 0 10px var(--cursor-dot-color);
+  transition: opacity 0.2s ease, transform 0.05s linear;
   will-change: transform;
+}
+
+.custom-cursor-ring {
+  position: fixed;
+  top: -20px;
+  left: -20px;
+  width: 40px;
+  height: 40px;
+  border: 1.5px solid var(--cursor-ring-color);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 99998;
+  opacity: 0;
+  box-shadow: 0 0 15px rgba(96, 165, 250, 0.25);
+  transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  will-change: transform;
+}
+
+/* Hover state over links, buttons, and interactive elements */
+.custom-cursor-ring.cursor-hover {
+  border-color: var(--accent-light);
+  background: rgba(96, 165, 250, 0.12);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 0 22px var(--accent-glow);
+}
+
+/* Click state */
+.custom-cursor-ring.cursor-click {
+  border-width: 2.5px;
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.25);
+}
+
+/* --- 2. Dynamic Particle Trail Sparkles --- */
+.cursor-particle {
+  position: fixed;
+  border-radius: 50%;
+  background: var(--cursor-particle-color);
+  box-shadow: 0 0 8px var(--cursor-particle-color);
+  pointer-events: none;
+  z-index: 99997;
+  animation: particleFade 0.45s ease-out forwards;
+}
+
+@keyframes particleFade {
+  0% { opacity: 0.9; transform: scale(1) translate(0, 0); }
+  100% { opacity: 0; transform: scale(0.2) translate(0, 6px); }
 }
 
 a {
@@ -135,7 +195,7 @@ a {
   text-decoration: none;
 }
 
-/* Keyframes */
+/* Keyframe Animations */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -522,7 +582,6 @@ a {
   padding: 11px 18px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -603,7 +662,6 @@ a {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  cursor: pointer;
   text-align: center;
   transition: all var(--transition-fast);
 }
@@ -981,7 +1039,6 @@ a {
 
 .svg-node {
   transition: transform var(--transition-fast), filter var(--transition-fast);
-  cursor: pointer;
 }
 
 .svg-node rect {
