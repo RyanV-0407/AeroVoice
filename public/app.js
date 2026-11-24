@@ -1,6 +1,6 @@
 /**
- * AeroVoice KWS • Client-Side Neural Inference & Real-Time Audio DSP
- * Model: BC-ResNet-3 ONNX with Conv1D Mel-Spectrogram Front-End
+ * AeroVoice KWS • Client-Side Neural Inference Runtime
+ * Model: BC-ResNet-3 with Conv1D Mel-Spectrogram Front-End
  */
 
 const LABELS = [
@@ -10,180 +10,78 @@ const LABELS = [
 
 const TARGET_SET = new Set(["yes", "no", "up", "down", "left", "right", "on", "off", "stop", "go"]);
 
-// DOM Elements
-const modelStatusPill = document.getElementById("modelStatusPill");
-const modelStatusText = document.getElementById("modelStatusText");
-const statusDot = modelStatusPill.querySelector(".status-dot");
+// Elements
+const statusDot = document.getElementById("statusDot");
+const statusLabel = document.getElementById("statusLabel");
+const waveformCanvas = document.getElementById("waveformCanvas");
+const canvasCtx = waveformCanvas.getContext("2d");
+const waveformStatus = document.getElementById("waveformStatus");
 const recordBtn = document.getElementById("recordBtn");
 const recordBtnText = document.getElementById("recordBtnText");
 const streamToggleBtn = document.getElementById("streamToggleBtn");
 const streamBtnText = document.getElementById("streamBtnText");
-const liveIndicator = document.getElementById("liveIndicator");
-const overlayStatus = document.getElementById("overlayStatus");
-const latencyDisplay = document.getElementById("latencyDisplay");
-const confidenceBadge = document.getElementById("confidenceBadge");
-const topWordLabel = document.getElementById("topWordLabel");
-const topWordBar = document.getElementById("topWordBar");
-const predMeta = document.getElementById("predMeta");
+const latencyBadge = document.getElementById("latencyBadge");
+const topClassWord = document.getElementById("topClassWord");
+const topClassConf = document.getElementById("topClassConf");
 const probList = document.getElementById("probList");
-const sampleButtons = document.getElementById("sampleButtons");
-const waveformCanvas = document.getElementById("waveformCanvas");
-const canvasCtx = waveformCanvas.getContext("2d");
+const sampleGrid = document.getElementById("sampleGrid");
 
-// Application State
 let ortSession = null;
 let audioContext = null;
 let mediaStream = null;
 let isRecording = false;
 let isStreaming = false;
 let streamInterval = null;
-let ringBuffer = new Float32Array(16000); // 1.0 second rolling buffer
+let ringBuffer = new Float32Array(16000);
 let ringBufferIndex = 0;
-let visualizerAnimation = null;
 let analyserNode = null;
 
-// Initialize 12-Class Probability Bars in UI
-function initProbRows() {
+// Populate probability meters
+function initMeters() {
   probList.innerHTML = "";
   LABELS.forEach((label) => {
     const isTarget = TARGET_SET.has(label);
-    const row = document.createElement("div");
-    row.className = "prob-row";
-    row.id = `row-${label}`;
-    row.innerHTML = `
+    const item = document.createElement("div");
+    item.className = "prob-item";
+    item.innerHTML = `
       <span class="prob-name ${isTarget ? 'target' : ''}">${label}</span>
-      <div class="prob-track">
-        <div class="prob-fill" id="bar-${label}" style="width: 0%"></div>
+      <div class="prob-meter">
+        <div class="prob-fill" id="meter-${label}"></div>
       </div>
-      <span class="prob-pct" id="pct-${label}">0.0%</span>
+      <span class="prob-val" id="val-${label}">0%</span>
     `;
-    probList.appendChild(row);
+    probList.appendChild(item);
   });
 }
 
-// Load ONNX Model into WebAssembly/SIMD Runtime
-async function initONNX() {
+// Load ONNX Model
+async function initEngine() {
   try {
-    statusDot.className = "status-dot working";
-    modelStatusText.textContent = "Loading ONNX Engine...";
-    
-    // Configure ONNX Runtime Web
+    statusLabel.textContent = "Loading WASM...";
     ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 2);
     ort.env.wasm.simd = true;
 
-    // Load end-to-end model (includes Conv1D STFT + Mel Filterbanks + BC-ResNet-3)
     ortSession = await ort.InferenceSession.create("model/kws_e2e.onnx", {
       executionProviders: ["wasm"],
       graphOptimizationLevel: "all"
     });
 
-    statusDot.className = "status-dot ready";
-    modelStatusText.textContent = "Engine Ready (WASM SIMD)";
-    document.getElementById("engineRuntimeChip").textContent = "ONNX Web • 140 KB INT8";
-    overlayStatus.textContent = "Ready • Press Record or Test Samples";
-    console.log("✅ ONNX Model successfully loaded into browser runtime!");
+    statusDot.className = "status-indicator ready";
+    statusLabel.textContent = "Engine Ready";
+    waveformStatus.textContent = "Idle • Ready to record";
   } catch (err) {
-    console.error("Failed to load ONNX model:", err);
-    statusDot.className = "status-dot";
-    modelStatusText.textContent = "Load Error (Check Console)";
-    overlayStatus.textContent = "Engine Load Failed";
+    console.error("ONNX Load Error:", err);
+    statusLabel.textContent = "Error loading model";
+    waveformStatus.textContent = "Model failed to load";
   }
 }
 
-// Run Inference on a 1.0-second 16 kHz Float32Array
-async function runInference(audioData) {
-  if (!ortSession) return;
-
-  const t0 = performance.now();
-  try {
-    // Ensure shape is exactly [1, 16000]
-    let inputTensor;
-    if (audioData.length === 16000) {
-      inputTensor = new ort.Tensor("float32", audioData, [1, 16000]);
-    } else {
-      const padded = new Float32Array(16000);
-      padded.set(audioData.slice(0, 16000));
-      inputTensor = new ort.Tensor("float32", padded, [1, 16000]);
-    }
-
-    const feeds = { audio: inputTensor };
-    const results = await ortSession.run(feeds);
-    const outputTensor = results.probabilities;
-    const probs = Array.from(outputTensor.data);
-    const latency = (performance.now() - t0).toFixed(1);
-
-    updateResults(probs, latency);
-  } catch (err) {
-    console.error("Inference execution error:", err);
-  }
-}
-
-// Update UI with Prediction Confidences
-function updateResults(probs, latency) {
-  latencyDisplay.textContent = `${latency} ms`;
-
-  // Find top prediction
-  let maxIdx = 0;
-  let maxVal = probs[0];
-  for (let i = 1; i < probs.length; i++) {
-    if (probs[i] > maxVal) {
-      maxVal = probs[i];
-      maxIdx = i;
-    }
-  }
-
-  const topWord = LABELS[maxIdx];
-  const topPct = (maxVal * 100).toFixed(1);
-
-  // Update Hero Result
-  topWordLabel.textContent = topWord;
-  topWordBar.style.width = `${topPct}%`;
-  confidenceBadge.textContent = `${topPct}% Confidence`;
-
-  if (TARGET_SET.has(topWord) && maxVal > 0.45) {
-    topWordLabel.style.color = "#38bdf8";
-    confidenceBadge.style.color = "#38bdf8";
-    confidenceBadge.style.borderColor = "rgba(56, 189, 248, 0.4)";
-    predMeta.textContent = `🎯 Valid Target Keyword Detected (${latency} ms on-device)`;
-  } else if (topWord === "silence") {
-    topWordLabel.style.color = "#64748b";
-    confidenceBadge.style.color = "#64748b";
-    predMeta.textContent = "Ambient background / silence detected.";
-  } else {
-    topWordLabel.style.color = "#f59e0b";
-    confidenceBadge.style.color = "#f59e0b";
-    predMeta.textContent = "Unclassified or out-of-vocabulary sound.";
-  }
-
-  // Update individual class bars
-  LABELS.forEach((label, idx) => {
-    const val = probs[idx];
-    const pct = (val * 100).toFixed(1);
-    const bar = document.getElementById(`bar-${label}`);
-    const pctEl = document.getElementById(`pct-${label}`);
-
-    if (bar && pctEl) {
-      bar.style.width = `${Math.min(100, Math.max(2, val * 100))}%`;
-      pctEl.textContent = `${pct}%`;
-
-      if (idx === maxIdx) {
-        bar.className = "prob-fill winner";
-      } else if (val > 0.05) {
-        bar.className = "prob-fill active";
-      } else {
-        bar.className = "prob-fill";
-      }
-    }
-  });
-}
-
-// Continuous Canvas Waveform Visualizer
-function drawWaveform() {
+// Draw Oscilloscope
+function renderWaveform() {
   if (!analyserNode) {
-    // Draw idle resting line
-    canvasCtx.fillStyle = "#090d15";
+    canvasCtx.fillStyle = "#090a0f";
     canvasCtx.fillRect(0, 0, waveformCanvas.width, waveformCanvas.height);
-    canvasCtx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+    canvasCtx.strokeStyle = "#222634";
     canvasCtx.lineWidth = 1.5;
     canvasCtx.beginPath();
     canvasCtx.moveTo(0, waveformCanvas.height / 2);
@@ -196,11 +94,11 @@ function drawWaveform() {
   const dataArray = new Uint8Array(bufferLength);
   analyserNode.getByteTimeDomainData(dataArray);
 
-  canvasCtx.fillStyle = "#090d15";
+  canvasCtx.fillStyle = "#090a0f";
   canvasCtx.fillRect(0, 0, waveformCanvas.width, waveformCanvas.height);
 
-  canvasCtx.lineWidth = 2;
-  canvasCtx.strokeStyle = isRecording ? "#f43f5e" : "#38bdf8";
+  canvasCtx.lineWidth = 1.5;
+  canvasCtx.strokeStyle = isRecording ? "#ef4444" : "#60a5fa";
   canvasCtx.beginPath();
 
   const sliceWidth = (waveformCanvas.width * 1.0) / bufferLength;
@@ -210,35 +108,25 @@ function drawWaveform() {
     const v = dataArray[i] / 128.0;
     const y = (v * waveformCanvas.height) / 2;
 
-    if (i === 0) {
-      canvasCtx.moveTo(x, y);
-    } else {
-      canvasCtx.lineTo(x, y);
-    }
+    if (i === 0) canvasCtx.moveTo(x, y);
+    else canvasCtx.lineTo(x, y);
+
     x += sliceWidth;
   }
 
   canvasCtx.lineTo(waveformCanvas.width, waveformCanvas.height / 2);
   canvasCtx.stroke();
 
-  visualizerAnimation = requestAnimationFrame(drawWaveform);
+  requestAnimationFrame(renderWaveform);
 }
 
-// Setup Microphone Audio Stream
-async function setupAudio() {
+// Setup Mic
+async function initMic() {
   if (audioContext && mediaStream) return true;
-
   try {
-    audioContext = new (window.AudioContext || window.webkitAudioContext)({
-      sampleRate: 16000
-    });
+    audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: true
-      }
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true }
     });
 
     const source = audioContext.createMediaStreamSource(mediaStream);
@@ -246,41 +134,95 @@ async function setupAudio() {
     analyserNode.fftSize = 1024;
     source.connect(analyserNode);
 
-    drawWaveform();
+    renderWaveform();
     return true;
   } catch (err) {
-    console.error("Microphone access denied or error:", err);
-    alert("Microphone permission was denied. Please allow microphone access in your browser settings to test live voice!");
+    console.error("Mic access denied:", err);
+    alert("Microphone permission required for live testing.");
     return false;
   }
 }
 
-// 1.2-Second Push-To-Talk Recording
+// Run Inference
+async function classifyAudio(pcm) {
+  if (!ortSession) return;
+  const t0 = performance.now();
+
+  try {
+    let inputTensor;
+    if (pcm.length === 16000) {
+      inputTensor = new ort.Tensor("float32", pcm, [1, 16000]);
+    } else {
+      const padded = new Float32Array(16000);
+      padded.set(pcm.slice(0, 16000));
+      inputTensor = new ort.Tensor("float32", padded, [1, 16000]);
+    }
+
+    const res = await ortSession.run({ audio: inputTensor });
+    const probs = Array.from(res.probabilities.data);
+    const latency = (performance.now() - t0).toFixed(1);
+
+    latencyBadge.textContent = `${latency} ms`;
+
+    // Find max
+    let maxIdx = 0;
+    let maxVal = probs[0];
+    for (let i = 1; i < probs.length; i++) {
+      if (probs[i] > maxVal) {
+        maxVal = probs[i];
+        maxIdx = i;
+      }
+    }
+
+    const topWord = LABELS[maxIdx];
+    const topPct = (maxVal * 100).toFixed(1);
+
+    topClassWord.textContent = topWord;
+    topClassConf.textContent = `${topPct}% Confidence`;
+    if (maxVal > 0.45 && TARGET_SET.has(topWord)) {
+      topClassConf.className = "spotlight-confidence high";
+    } else {
+      topClassConf.className = "spotlight-confidence";
+    }
+
+    // Update bars
+    LABELS.forEach((lbl, idx) => {
+      const val = probs[idx];
+      const pct = (val * 100).toFixed(0);
+      const meter = document.getElementById(`meter-${lbl}`);
+      const valEl = document.getElementById(`val-${lbl}`);
+      if (meter && valEl) {
+        meter.style.width = `${Math.min(100, Math.max(2, val * 100))}%`;
+        valEl.textContent = `${pct}%`;
+        meter.className = idx === maxIdx ? "prob-fill winner" : "prob-fill";
+      }
+    });
+
+  } catch (err) {
+    console.error("Inference Error:", err);
+  }
+}
+
+// Push to Talk (1.2s)
 recordBtn.addEventListener("click", async () => {
   if (isRecording || isStreaming) return;
-
-  const ok = await setupAudio();
+  const ok = await initMic();
   if (!ok) return;
 
-  if (audioContext.state === "suspended") {
-    await audioContext.resume();
-  }
+  if (audioContext.state === "suspended") await audioContext.resume();
 
   isRecording = true;
   recordBtn.classList.add("recording");
-  recordBtnText.textContent = "Listening... Speak Now!";
-  liveIndicator.className = "deck-indicator recording";
-  overlayStatus.textContent = "🔴 RECORDING (1.2s)";
+  recordBtnText.textContent = "Listening... Speak now";
+  waveformStatus.textContent = "🔴 Recording 1.2s";
 
-  // Use ScriptProcessor for straightforward capture
   const bufferSize = 4096;
   const scriptNode = audioContext.createScriptProcessor(bufferSize, 1, 1);
-  const recordedSamples = [];
+  const recorded = [];
 
   scriptNode.onaudioprocess = (e) => {
     if (!isRecording) return;
-    const input = e.inputBuffer.getChannelData(0);
-    recordedSamples.push(new Float32Array(input));
+    recorded.push(new Float32Array(e.inputBuffer.getChannelData(0)));
   };
 
   const source = audioContext.createMediaStreamSource(mediaStream);
@@ -294,90 +236,68 @@ recordBtn.addEventListener("click", async () => {
 
     recordBtn.classList.remove("recording");
     recordBtnText.textContent = "Record 1.2s Keyword";
-    liveIndicator.className = "deck-indicator";
-    overlayStatus.textContent = "Analyzing Audio...";
+    waveformStatus.textContent = "Processing audio...";
 
-    // Flatten recorded chunks
-    const totalLength = recordedSamples.reduce((acc, curr) => acc + curr.length, 0);
-    const fullAudio = new Float32Array(totalLength);
+    const totalLen = recorded.reduce((acc, c) => acc + c.length, 0);
+    const fullAudio = new Float32Array(totalLen);
     let offset = 0;
-    for (const chunk of recordedSamples) {
+    for (const chunk of recorded) {
       fullAudio.set(chunk, offset);
       offset += chunk.length;
     }
 
-    // Resample / trim to exactly 16000 samples
-    let sampleRateRatio = audioContext.sampleRate / 16000;
-    let target16k;
-
-    if (Math.abs(audioContext.sampleRate - 16000) < 50) {
-      target16k = fullAudio.slice(0, 16000);
-    } else {
-      // Linear interpolation resampler
-      const outLength = Math.floor(fullAudio.length / sampleRateRatio);
-      target16k = new Float32Array(Math.min(16000, outLength));
-      for (let i = 0; i < target16k.length; i++) {
-        const srcIdx = i * sampleRateRatio;
-        const low = Math.floor(srcIdx);
-        const high = Math.min(fullAudio.length - 1, low + 1);
-        const frac = srcIdx - low;
-        target16k[i] = fullAudio[low] * (1 - frac) + fullAudio[high] * frac;
-      }
+    // Resample to 16000
+    const ratio = audioContext.sampleRate / 16000;
+    const target16k = new Float32Array(16000);
+    for (let i = 0; i < 16000; i++) {
+      const srcIdx = Math.floor(i * ratio);
+      target16k[i] = srcIdx < fullAudio.length ? fullAudio[srcIdx] : 0;
     }
 
-    // Auto-gain normalize
-    let maxAbs = 0;
+    // Auto-gain
+    let maxVal = 0;
     for (let i = 0; i < target16k.length; i++) {
-      if (Math.abs(target16k[i]) > maxAbs) maxAbs = Math.abs(target16k[i]);
+      if (Math.abs(target16k[i]) > maxVal) maxVal = Math.abs(target16k[i]);
     }
-    if (maxAbs > 0.001) {
-      const scale = 0.85 / maxAbs;
-      for (let i = 0; i < target16k.length; i++) {
-        target16k[i] *= scale;
-      }
+    if (maxVal > 0.001) {
+      const scale = 0.85 / maxVal;
+      for (let i = 0; i < target16k.length; i++) target16k[i] *= scale;
     }
 
-    await runInference(target16k);
-    overlayStatus.textContent = "Ready • Press Record or Test Samples";
+    await classifyAudio(target16k);
+    waveformStatus.textContent = "Idle • Ready to record";
   }, 1200);
 });
 
-// Continuous Streaming Mode Toggle
+// Continuous Stream
 streamToggleBtn.addEventListener("click", async () => {
   if (isRecording) return;
 
   if (isStreaming) {
-    // Stop Streaming
     isStreaming = false;
     clearInterval(streamInterval);
     streamToggleBtn.classList.remove("active");
     streamBtnText.textContent = "Continuous Stream Mode";
-    liveIndicator.className = "deck-indicator";
-    overlayStatus.textContent = "Ready • Press Record or Test Samples";
+    waveformStatus.textContent = "Idle • Ready to record";
     return;
   }
 
-  const ok = await setupAudio();
+  const ok = await initMic();
   if (!ok) return;
 
-  if (audioContext.state === "suspended") {
-    await audioContext.resume();
-  }
+  if (audioContext.state === "suspended") await audioContext.resume();
 
   isStreaming = true;
   streamToggleBtn.classList.add("active");
   streamBtnText.textContent = "Stop Continuous Stream";
-  liveIndicator.className = "deck-indicator streaming";
-  overlayStatus.textContent = "🟢 CONTINUOUS LISTENING";
+  waveformStatus.textContent = "🟢 Streaming (50ms hop)";
 
-  const bufferSize = 2048;
-  const scriptNode = audioContext.createScriptProcessor(bufferSize, 1, 1);
+  const scriptNode = audioContext.createScriptProcessor(2048, 1, 1);
   const source = audioContext.createMediaStreamSource(mediaStream);
 
   scriptNode.onaudioprocess = (e) => {
     if (!isStreaming) return;
     const input = e.inputBuffer.getChannelData(0);
-    // Push into ring buffer
     for (let i = 0; i < input.length; i++) {
       ringBuffer[ringBufferIndex] = input[i];
       ringBufferIndex = (ringBufferIndex + 1) % 16000;
@@ -387,70 +307,65 @@ streamToggleBtn.addEventListener("click", async () => {
   source.connect(scriptNode);
   scriptNode.connect(audioContext.destination);
 
-  // Poll inference every 250ms (sliding window)
   streamInterval = setInterval(() => {
     if (!isStreaming) return;
-    // Unroll ring buffer in chronological order
     const ordered = new Float32Array(16000);
     const tail = 16000 - ringBufferIndex;
     ordered.set(ringBuffer.subarray(ringBufferIndex, 16000), 0);
     ordered.set(ringBuffer.subarray(0, ringBufferIndex), tail);
 
-    runInference(ordered);
+    classifyAudio(ordered);
   }, 250);
 });
 
-// Handle Pre-Recorded Sample Test Buttons
-sampleButtons.addEventListener("click", async (e) => {
-  const btn = e.target.closest(".btn-sample");
-  if (!btn || isRecording) return;
+// Sample Buttons
+sampleGrid.addEventListener("click", async (e) => {
+  const chip = e.target.closest(".sample-chip");
+  if (!chip || isRecording) return;
 
-  const word = btn.dataset.word;
-  overlayStatus.textContent = `Testing Sample: "${word}"...`;
+  const word = chip.dataset.word;
+  waveformStatus.textContent = `Testing sample: ${word}...`;
 
   try {
-    const resp = await fetch(`samples/${word}.wav`);
-    if (!resp.ok) throw new Error("Sample file not found");
-    const arrayBuf = await resp.arrayBuffer();
+    const res = await fetch(`samples/${word}.wav`);
+    const buf = await res.arrayBuffer();
+    const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await tempCtx.decodeAudioData(buf);
+    const channel = decoded.getChannelData(0);
 
-    const tempAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const audioBuf = await tempAudioCtx.decodeAudioData(arrayBuf);
-    const channelData = audioBuf.getChannelData(0);
-
-    // Resample / scale to 16000 samples
-    const resampled = new Float32Array(16000);
-    const step = channelData.length / 16000;
+    const target16k = new Float32Array(16000);
+    const step = channel.length / 16000;
     for (let i = 0; i < 16000; i++) {
       const idx = Math.floor(i * step);
-      resampled[i] = idx < channelData.length ? channelData[idx] : 0;
+      target16k[i] = idx < channel.length ? channel[idx] : 0;
     }
 
-    // Draw static waveform for sample
-    canvasCtx.fillStyle = "#090d15";
+    // Static waveform draw
+    canvasCtx.fillStyle = "#090a0f";
     canvasCtx.fillRect(0, 0, waveformCanvas.width, waveformCanvas.height);
-    canvasCtx.lineWidth = 2;
-    canvasCtx.strokeStyle = "#2dd4bf";
+    canvasCtx.strokeStyle = "#60a5fa";
+    canvasCtx.lineWidth = 1.5;
     canvasCtx.beginPath();
     const sliceWidth = waveformCanvas.width / 16000;
     for (let i = 0; i < 16000; i += 20) {
       const x = i * sliceWidth;
-      const y = (1 + resampled[i]) * (waveformCanvas.height / 2);
+      const y = (1 + target16k[i]) * (waveformCanvas.height / 2);
       if (i === 0) canvasCtx.moveTo(x, y);
       else canvasCtx.lineTo(x, y);
     }
     canvasCtx.stroke();
 
-    await runInference(resampled);
-    overlayStatus.textContent = `Completed Sample: "${word}"`;
+    await classifyAudio(target16k);
+    waveformStatus.textContent = `Completed sample: ${word}`;
   } catch (err) {
-    console.error("Failed to load sample:", err);
-    overlayStatus.textContent = "Sample test failed";
+    console.error("Sample error:", err);
+    waveformStatus.textContent = "Sample test failed";
   }
 });
 
-// Startup initialization
+// Init
 window.addEventListener("DOMContentLoaded", () => {
-  initProbRows();
-  drawWaveform();
-  initONNX();
+  initMeters();
+  renderWaveform();
+  initEngine();
 });

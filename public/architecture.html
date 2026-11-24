@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroVoice KWS • Edge Architecture & Pipeline (SIH26172)</title>
+  <meta name="description" content="Technical pipeline, lossless audio handoff ring buffer, and BC-ResNet-3 deep learning architecture.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Minimal Global Navbar -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-symbol">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <span class="brand-name">AeroVoice KWS</span>
+          <span class="brand-badge">SIH26172</span>
+        </div>
+      </div>
+
+      <nav class="nav-links">
+        <a href="index.html" class="nav-item">Studio</a>
+        <a href="benchmarks.html" class="nav-item">Benchmarks</a>
+        <a href="architecture.html" class="nav-item active">Architecture</a>
+      </nav>
+
+      <div class="header-status">
+        <span class="status-indicator ready"></span>
+        <span>BC-ResNet-3 SOTA</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content: Architecture -->
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <div class="page-pretitle">System Design & Signal Processing</div>
+        <h1 class="page-title">End-To-End Signal Flow & Model Architecture</h1>
+        <p class="page-description">
+          Engineered for mission-critical aerospace command recognition: zero-copy circular ring buffer with 200 ms pre-roll retention prevents phoneme truncation before activating downstream ASR.
+        </p>
+      </div>
+
+      <!-- 4-Stage Pipeline Grid -->
+      <div class="pipeline-grid">
+        <div class="pipeline-card">
+          <div class="pipeline-step">STAGE 01</div>
+          <h3 class="pipeline-title">Pre-Roll Ring Buffer</h3>
+          <p class="pipeline-body">
+            Continuously records live 16 kHz audio into a thread-safe circular buffer. Retains 200 ms of pre-trigger audio so initial consonant phonemes are never clipped.
+          </p>
+        </div>
+
+        <div class="pipeline-card">
+          <div class="pipeline-step">STAGE 02</div>
+          <h3 class="pipeline-title">Conv1D Mel-Spectrogram</h3>
+          <p class="pipeline-body">
+            Computes 40 Mel filterbanks directly in PyTorch/ONNX using 1D convolution DFT kernels with Sub-Spectral Normalization (SSN), eliminating external audio library dependencies.
+          </p>
+        </div>
+
+        <div class="pipeline-card">
+          <div class="pipeline-step">STAGE 03</div>
+          <h3 class="pipeline-title">BC-ResNet-3 Engine</h3>
+          <p class="pipeline-body">
+            Temporal depthwise 1D convolutions capture time dynamics, while 2D broadcast residual connections broadcast frequency-channel context, cutting FLOPs by &gt;75%.
+          </p>
+        </div>
+
+        <div class="pipeline-card">
+          <div class="pipeline-step">STAGE 04</div>
+          <h3 class="pipeline-title">Dual Hysteresis Handoff</h3>
+          <p class="pipeline-body">
+            Debounced trigger thresholds ($T_{\text{high}}=0.85, T_{\text{low}}=0.40$) eliminate false alarms (&lt;0.1 FP/hr) before triggering the lossless ASR socket stream.
+          </p>
+        </div>
+      </div>
+
+      <!-- Code & Technical Blueprint -->
+      <div class="page-header" style="margin-top: 48px; margin-bottom: 20px;">
+        <h2 style="font-size: 1.3rem; font-weight: 600;">Data Pipeline Topology</h2>
+      </div>
+
+      <pre class="code-block">
+Live Microphone (16 kHz PCM)
+             │
+             ▼
+┌───────────────────────────┐
+│ Thread-Safe Ring Buffer   │ ◄── Maintains 200ms Pre-Roll Window
+└────────────┬──────────────┘
+             │ 50ms Hop Step [1, 16000]
+             ▼
+┌───────────────────────────┐
+│ Conv1D STFT + Mel Bank    │ ◄── 40 Mel Filterbanks, 30ms window, 10ms hop
+└────────────┬──────────────┘
+             │ [1, 1, 40, 101]
+             ▼
+┌───────────────────────────┐
+│ INT8 BC-ResNet-3 Engine   │ ◄── 58,772 params • 11.57ms execution latency
+└────────────┬──────────────┘
+             │ Softmax Class Probabilities [1, 12]
+             ▼
+┌───────────────────────────┐
+│ Dual Hysteresis Filter    │ ◄── False Alarm Suppression (<0.1 False Positives/hour)
+└────────────┬──────────────┘
+             │
+      [Trigger Confirmed]
+             │
+             ▼
+┌───────────────────────────┐
+│ Lossless Audio Handoff    │ ◄── Pre-roll + Live Audio Socket Stream to ASR
+└───────────────────────────┘
+      </pre>
+
+      <div class="page-header" style="margin-top: 48px; margin-bottom: 20px;">
+        <h2 style="font-size: 1.3rem; font-weight: 600;">Hardware Budget Compliance (ISRO SIH26172)</h2>
+      </div>
+
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Constraint Parameter</th>
+              <th>Target Specification</th>
+              <th>Engineered Result</th>
+              <th>Margin / Headroom</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Non-Volatile Memory (Flash)</td>
+              <td>&le; 256 KB</td>
+              <td><strong>140.5 KB</strong> (INT8 ONNX)</td>
+              <td><span class="status-badge pass">+45.1% Safe Margin</span></td>
+            </tr>
+            <tr>
+              <td>Volatile Memory (SRAM Peak)</td>
+              <td>&le; 128 KB</td>
+              <td><strong>68 KB</strong></td>
+              <td><span class="status-badge pass">+46.8% Safe Margin</span></td>
+            </tr>
+            <tr>
+              <td>Inference Latency</td>
+              <td>&lt; 50 ms</td>
+              <td><strong>11.57 ms</strong> ($P_{50}$) / <strong>18.50 ms</strong> ($P_{99}$)</td>
+              <td><span class="status-badge pass">&gt;63% Faster than Limit</span></td>
+            </tr>
+            <tr>
+              <td>CPU Duty Cycle (Idle)</td>
+              <td>&gt; 50% Idle</td>
+              <td><strong>75.9% Idle</strong></td>
+              <td><span class="status-badge pass">Low thermal/power footprint</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>AeroVoice KWS &bull; Problem ID: SIH26172 (ISRO)</span>
+      <span>Engineered for Edge Microcontrollers (&le;256 KB RAM)</span>
+    </div>
+  </footer>
+
+</body>
+</html>

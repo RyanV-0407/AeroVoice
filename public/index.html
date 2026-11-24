@@ -1,341 +1,170 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AeroVoice KWS • Deep Learning Edge Keyword Spotting (ISRO SIH26172)</title>
-  <meta name="description" content="Sub-50ms Deep Learning Keyword Spotting engine optimized for edge hardware (<256 KB RAM). Live browser inference via ONNX Runtime Web.">
+  <title>AeroVoice KWS • Edge Voice Intelligence (ISRO SIH26172)</title>
+  <meta name="description" content="Sub-20ms Deep Learning Keyword Spotting engine running 100% client-side via ONNX Runtime Web.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <!-- ONNX Runtime Web via CDN -->
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 </head>
 <body>
-  <!-- Ambient background glow elements -->
-  <div class="glow-orb orb-1"></div>
-  <div class="glow-orb orb-2"></div>
 
-  <!-- Header & Navigation -->
-  <header class="navbar">
-    <div class="container nav-content">
-      <div class="brand">
-        <div class="logo-mark">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-            <line x1="12" y1="19" x2="12" y2="22"></line>
+  <!-- Minimal Global Navbar -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-symbol">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
           </svg>
         </div>
-        <div class="brand-text">
-          <span class="brand-title">AeroVoice <span class="badge-sih">SIH26172</span></span>
-          <span class="brand-sub">ISRO Edge Keyword Spotting</span>
+        <div class="brand-meta">
+          <span class="brand-name">AeroVoice KWS</span>
+          <span class="brand-badge">SIH26172</span>
         </div>
       </div>
 
-      <div class="nav-links">
-        <a href="#live-demo" class="nav-link">Live Studio</a>
-        <a href="#benchmarks" class="nav-link">Benchmarks</a>
-        <a href="#architecture" class="nav-link">Architecture</a>
-        <div class="status-pill" id="modelStatusPill">
-          <span class="status-dot"></span>
-          <span class="status-label" id="modelStatusText">Initializing Engine...</span>
-        </div>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-item active">Studio</a>
+        <a href="benchmarks.html" class="nav-item">Benchmarks</a>
+        <a href="architecture.html" class="nav-item">Architecture</a>
+      </nav>
+
+      <div class="header-status">
+        <span class="status-indicator" id="statusDot"></span>
+        <span id="statusLabel">Loading Model...</span>
       </div>
     </div>
   </header>
 
-  <!-- Hero Section -->
-  <main class="main-content">
-    <section class="hero-section">
-      <div class="container">
-        <div class="hero-pill">
-          <span class="pill-spark">✦</span>
-          <span>140.5 KB INT8 ONNX • Sub-20ms Edge Latency • 97.4% Peak Accuracy</span>
-        </div>
-        <h1 class="hero-title">
-          Edge-Native Voice Intelligence <br>
-          <span class="gradient-text">Engineered for Extreme Microcontrollers</span>
-        </h1>
-        <p class="hero-desc">
-          Designed for the <strong>ISRO Smart Automation Challenge (SIH26172)</strong>. A deep broadcast residual neural network (<span class="mono-code">BC-ResNet-3</span>) capable of running completely client-side in your browser or embedded on an ARM Cortex-M microcontroller with &lt;256 KB memory.
+  <!-- Main Content: Focused Studio Workstation -->
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <div class="page-pretitle">ISRO Smart Automation Problem Statement</div>
+        <h1 class="page-title">On-Device Keyword Spotting Studio</h1>
+        <p class="page-description">
+          Real-time client-side neural inference executing entirely in your browser via WebAssembly & SIMD. Zero audio leaves your local machine.
         </p>
-
-        <!-- Stats Bar -->
-        <div class="hero-metrics">
-          <div class="metric-card">
-            <span class="metric-value">140.5 <small>KB</small></span>
-            <span class="metric-label">INT8 Flash Footprint (Budget: &le;256 KB)</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-value">11.57 <small>ms</small></span>
-            <span class="metric-label">Median Latency (Budget: &lt;50 ms)</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-value">96.34%</span>
-            <span class="metric-label">Unseen Speaker Top-2 Accuracy</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-value">200 <small>ms</small></span>
-            <span class="metric-label">Lossless Pre-Roll Audio Buffer</span>
-          </div>
-        </div>
       </div>
-    </section>
 
-    <!-- Interactive Live Studio Section -->
-    <section id="live-demo" class="studio-section">
-      <div class="container">
-        <div class="section-header">
-          <div class="tag-label">INTERACTIVE BENCHMARK WORKSPACE</div>
-          <h2 class="section-title">Test Live In Your Browser</h2>
-          <p class="section-subtitle">Real-time client-side neural inference via WebAssembly & SIMD. No audio ever leaves your computer.</p>
-        </div>
-
-        <div class="studio-grid">
-          <!-- Left: Voice Control Deck -->
-          <div class="card deck-card">
-            <div class="card-header">
-              <div class="deck-title-group">
-                <span class="deck-indicator" id="liveIndicator"></span>
-                <h3 class="card-title">Live Microphone Input</h3>
-              </div>
-              <span class="chip chip-mono" id="engineRuntimeChip">WASM / SIMD</span>
-            </div>
-
-            <div class="deck-body">
-              <!-- Visualizer Canvas -->
-              <div class="visualizer-wrapper">
-                <canvas id="waveformCanvas" width="600" height="140"></canvas>
-                <div class="visualizer-overlay" id="visualizerOverlay">
-                  <span class="overlay-text" id="overlayStatus">Microphone Idle</span>
-                </div>
-              </div>
-
-              <!-- Primary Action Buttons -->
-              <div class="deck-actions">
-                <button id="recordBtn" class="btn btn-primary btn-record">
-                  <div class="mic-icon-wrapper">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-                      <line x1="12" y1="19" x2="12" y2="22"></line>
-                    </svg>
-                  </div>
-                  <span id="recordBtnText">Record 1.2s Keyword</span>
-                </button>
-
-                <button id="streamToggleBtn" class="btn btn-secondary">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                  </svg>
-                  <span id="streamBtnText">Continuous Stream Mode</span>
-                </button>
-              </div>
-
-              <!-- Sample Audio Buttons (Instant Test) -->
-              <div class="sample-tray">
-                <span class="sample-tray-label">Or test pre-recorded clean keywords:</span>
-                <div class="sample-buttons" id="sampleButtons">
-                  <button class="btn-sample" data-word="yes">yes</button>
-                  <button class="btn-sample" data-word="no">no</button>
-                  <button class="btn-sample" data-word="stop">stop</button>
-                  <button class="btn-sample" data-word="go">go</button>
-                  <button class="btn-sample" data-word="up">up</button>
-                  <button class="btn-sample" data-word="down">down</button>
-                  <button class="btn-sample" data-word="left">left</button>
-                  <button class="btn-sample" data-word="right">right</button>
-                  <button class="btn-sample" data-word="on">on</button>
-                  <button class="btn-sample" data-word="off">off</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Footer Diagnostics -->
-            <div class="card-footer deck-footer">
-              <div class="diag-item">
-                <span class="diag-label">Inference Latency</span>
-                <span class="diag-val" id="latencyDisplay">-- ms</span>
-              </div>
-              <div class="diag-item">
-                <span class="diag-label">Sample Rate</span>
-                <span class="diag-val">16,000 Hz</span>
-              </div>
-              <div class="diag-item">
-                <span class="diag-label">Input Shape</span>
-                <span class="diag-val">[1, 16000] PCM</span>
-              </div>
-              <div class="diag-item">
-                <span class="diag-label">Pre-Roll Window</span>
-                <span class="diag-val">200 ms</span>
-              </div>
-            </div>
+      <!-- Studio Workstation Grid -->
+      <div class="studio-grid">
+        
+        <!-- Left: Acoustic Capture & Controls -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              </svg>
+              Acoustic Input & Waveform
+            </span>
+            <span class="brand-badge">16,000 Hz &bull; 1-Ch PCM</span>
           </div>
 
-          <!-- Right: Real-Time Prediction Radar & Probabilities -->
-          <div class="card radar-card">
-            <div class="card-header">
-              <h3 class="card-title">Keyword Spotting Prediction</h3>
-              <span class="badge-confidence" id="confidenceBadge">Awaiting Audio</span>
+          <div class="panel-body">
+            <!-- Waveform Canvas -->
+            <div class="waveform-box">
+              <span class="waveform-tag">LIVE OSCILLOSCOPE</span>
+              <canvas id="waveformCanvas" width="700" height="150"></canvas>
+              <span class="waveform-state" id="waveformStatus">Microphone Idle</span>
             </div>
 
-            <div class="radar-body">
-              <!-- Champion Result Spotlight -->
-              <div class="hero-prediction" id="heroPrediction">
-                <div class="pred-caption">Top Detected Class</div>
-                <div class="pred-word" id="topWordLabel">READY</div>
-                <div class="pred-bar-wrapper">
-                  <div class="pred-bar-fill" id="topWordBar" style="width: 0%"></div>
-                </div>
-                <div class="pred-meta" id="predMeta">Say one of the 10 target keywords into your microphone</div>
-              </div>
+            <!-- Primary Actions -->
+            <div class="controls-row">
+              <button id="recordBtn" class="btn btn-primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <circle cx="12" cy="12" r="4" fill="currentColor"></circle>
+                </svg>
+                <span id="recordBtnText">Record 1.2s Keyword</span>
+              </button>
 
-              <!-- 12-Class Probability Distribution List -->
-              <div class="prob-list" id="probList">
-                <!-- Dynamically populated -->
+              <button id="streamToggleBtn" class="btn btn-outline">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span id="streamBtnText">Continuous Stream Mode</span>
+              </button>
+            </div>
+
+            <!-- Quick Test Samples -->
+            <div class="samples-section">
+              <span class="section-label">Or trigger pre-recorded clean keywords:</span>
+              <div class="sample-grid" id="sampleGrid">
+                <button class="sample-chip" data-word="yes">yes</button>
+                <button class="sample-chip" data-word="no">no</button>
+                <button class="sample-chip" data-word="stop">stop</button>
+                <button class="sample-chip" data-word="go">go</button>
+                <button class="sample-chip" data-word="up">up</button>
+                <button class="sample-chip" data-word="down">down</button>
+                <button class="sample-chip" data-word="left">left</button>
+                <button class="sample-chip" data-word="right">right</button>
+                <button class="sample-chip" data-word="on">on</button>
+                <button class="sample-chip" data-word="off">off</button>
               </div>
             </div>
           </div>
         </div>
+
+        <!-- Right: Neural Telemetry & Confidence Radar -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Neural Classification</span>
+            <span class="brand-badge" id="latencyBadge">-- ms</span>
+          </div>
+
+          <div class="panel-body">
+            <!-- Top Result Spotlight -->
+            <div class="spotlight-box">
+              <div class="spotlight-caption">Predicted Class</div>
+              <div class="spotlight-word" id="topClassWord">READY</div>
+              <div class="spotlight-confidence" id="topClassConf">Awaiting Audio Input</div>
+            </div>
+
+            <!-- Hardware Telemetry -->
+            <div class="telemetry-list">
+              <div class="telemetry-row">
+                <span class="telemetry-key">Model</span>
+                <span class="telemetry-val">BC-ResNet-3</span>
+              </div>
+              <div class="telemetry-row">
+                <span class="telemetry-key">Quantization</span>
+                <span class="telemetry-val">INT8 ONNX (140.5 KB)</span>
+              </div>
+              <div class="telemetry-row">
+                <span class="telemetry-key">Execution Provider</span>
+                <span class="telemetry-val">WASM / SIMD</span>
+              </div>
+              <div class="telemetry-row">
+                <span class="telemetry-key">Pre-Roll Window</span>
+                <span class="telemetry-val">200 ms</span>
+              </div>
+            </div>
+
+            <!-- 12-Class Probability Distribution -->
+            <span class="section-label">Target Distribution</span>
+            <div class="prob-list" id="probList">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
+        </div>
+
       </div>
-    </section>
-
-    <!-- Deep Tech Benchmarks Section -->
-    <section id="benchmarks" class="benchmarks-section">
-      <div class="container">
-        <div class="section-header">
-          <div class="tag-label">EMPIRICAL VALIDATION</div>
-          <h2 class="section-title">Tested Against Unseen Speakers</h2>
-          <p class="section-subtitle">Trained on Google Speech Commands v2 with speaker-disjoint SHA1 hashing to eliminate speaker leakage.</p>
-        </div>
-
-        <div class="benchmarks-grid">
-          <div class="chart-card">
-            <div class="chart-header">
-              <h3 class="card-title">Normalized Confusion Matrix (12 Classes)</h3>
-              <span class="chip">3,883 Test Samples</span>
-            </div>
-            <div class="chart-body">
-              <img src="assets/confusion_matrix.png" alt="Normalized Confusion Matrix" class="responsive-chart">
-            </div>
-            <p class="chart-caption">Clear diagonal concentration with minimal target confusion. 'yes' (97.39%) and 'stop' (97.51%) achieve near-perfect discrimination.</p>
-          </div>
-
-          <div class="chart-card">
-            <div class="chart-header">
-              <h3 class="card-title">Latency & RTF Empirical Distribution</h3>
-              <span class="chip">500 Iterations</span>
-            </div>
-            <div class="chart-body">
-              <img src="assets/latency_distribution.png" alt="Inference Latency Profile" class="responsive-chart">
-            </div>
-            <p class="chart-caption">Median latency sits comfortably at 11.57 ms ($P_{50}$) and 18.50 ms ($P_{99}$), leaving &gt;75% CPU headroom for flight instrumentation.</p>
-          </div>
-        </div>
-
-        <!-- Comparative Architecture Table -->
-        <div class="table-wrapper">
-          <table class="benchmark-table">
-            <thead>
-              <tr>
-                <th>Architecture</th>
-                <th>Params</th>
-                <th>INT8 Size</th>
-                <th>RAM Peak</th>
-                <th>Test Top-1 Acc</th>
-                <th>Edge Latency</th>
-                <th>SIH26172 Constraint Fit</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="highlight-row">
-                <td><strong>BC-ResNet-3 (Ours)</strong></td>
-                <td><strong>58.7 K</strong></td>
-                <td><strong>140.5 KB</strong></td>
-                <td><strong>68 KB</strong></td>
-                <td><strong>92.07%</strong></td>
-                <td><strong>11.5 ms</strong></td>
-                <td><span class="badge-tag tag-pass">Fully Compliant (&le;256 KB)</span></td>
-              </tr>
-              <tr>
-                <td>DS-CNN-M</td>
-                <td>140.2 K</td>
-                <td>165 KB</td>
-                <td>135 KB</td>
-                <td>88.4%</td>
-                <td>24.8 ms</td>
-                <td><span class="badge-tag tag-warn">High SRAM Pressure</span></td>
-              </tr>
-              <tr>
-                <td>KWT-1 (Transformer)</td>
-                <td>607.0 K</td>
-                <td>680 KB</td>
-                <td>380 KB</td>
-                <td>91.5%</td>
-                <td>62.4 ms</td>
-                <td><span class="badge-tag tag-fail">OOM (&gt;256 KB RAM)</span></td>
-              </tr>
-              <tr>
-                <td>MobileNetV2-0.35</td>
-                <td>250.0 K</td>
-                <td>290 KB</td>
-                <td>210 KB</td>
-                <td>89.1%</td>
-                <td>38.2 ms</td>
-                <td><span class="badge-tag tag-fail">Exceeds Flash Budget</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- Architecture Section -->
-    <section id="architecture" class="architecture-section">
-      <div class="container">
-        <div class="section-header">
-          <div class="tag-label">SYSTEM ENGINEERING</div>
-          <h2 class="section-title">End-To-End Signal Pipeline</h2>
-          <p class="section-subtitle">From live 16 kHz acoustic capture to lossless socket handoff for mission-critical downstream ASR.</p>
-        </div>
-
-        <div class="pipeline-flow">
-          <div class="pipeline-step">
-            <div class="step-num">01</div>
-            <h4 class="step-title">Audio Ring Buffer</h4>
-            <p class="step-text">Continuous circular buffer maintaining 200 ms pre-roll audio to prevent initial consonant clipping.</p>
-          </div>
-          <div class="pipeline-step">
-            <div class="step-num">02</div>
-            <h4 class="step-title">Streaming Log-Mel</h4>
-            <p class="step-text">40 Mel filterbanks computed via real-time 1D convolution DFT with Sub-Spectral Normalization.</p>
-          </div>
-          <div class="pipeline-step">
-            <div class="step-num">03</div>
-            <h4 class="step-title">BC-ResNet-3 Engine</h4>
-            <p class="step-text">1D temporal depthwise conv + frequency broadcast residual additions for extreme spatial efficiency.</p>
-          </div>
-          <div class="pipeline-step">
-            <div class="step-num">04</div>
-            <h4 class="step-title">Dual Hysteresis</h4>
-            <p class="step-text">Debounced trigger threshold ($T_{\text{high}}=0.85, T_{\text{low}}=0.40$) suppressing false alarms under 0.1/hr.</p>
-          </div>
-        </div>
-      </div>
-    </section>
+    </div>
   </main>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer-content">
-      <div class="footer-left">
-        <span class="footer-title">AeroVoice KWS • Problem ID: SIH26172</span>
-        <span class="footer-desc">Indian Space Research Organisation (ISRO) Smart Automation Challenge</span>
-      </div>
-      <div class="footer-right">
-        <span>Trained with PyTorch &bull; Exported to ONNX &bull; Deployed on Vercel</span>
-      </div>
+  <!-- Minimal Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>AeroVoice KWS &bull; Problem ID: SIH26172 (ISRO)</span>
+      <span>Engineered for Edge Microcontrollers (&le;256 KB RAM)</span>
     </div>
   </footer>
 

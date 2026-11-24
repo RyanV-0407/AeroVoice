@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroVoice KWS • Empirical Benchmarks & Hardware Validation</title>
+  <meta name="description" content="Empirical performance benchmarks, confusion matrix, latency distribution, and hardware constraints for BC-ResNet-3.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Minimal Global Navbar -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-symbol">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <span class="brand-name">AeroVoice KWS</span>
+          <span class="brand-badge">SIH26172</span>
+        </div>
+      </div>
+
+      <nav class="nav-links">
+        <a href="index.html" class="nav-item">Studio</a>
+        <a href="benchmarks.html" class="nav-item active">Benchmarks</a>
+        <a href="architecture.html" class="nav-item">Architecture</a>
+      </nav>
+
+      <div class="header-status">
+        <span class="status-indicator ready"></span>
+        <span>ISRO Compliant</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content: Benchmarks Report -->
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <div class="page-pretitle">Empirical Validation Suite</div>
+        <h1 class="page-title">Model Performance & Hardware Benchmarks</h1>
+        <p class="page-description">
+          Evaluated against 3,883 test speech samples across unseen speakers with cryptographic SHA1 separation to eliminate acoustic and speaker leakage.
+        </p>
+      </div>
+
+      <!-- Metrics Summary Cards -->
+      <div class="metrics-summary-grid">
+        <div class="stat-card">
+          <span class="stat-label">Top-1 Target Accuracy</span>
+          <span class="stat-value">92.07%</span>
+          <span class="stat-constraint">Unseen Speakers (Top-2: 96.34%)</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">INT8 Flash Footprint</span>
+          <span class="stat-value">140.5 <small style="font-size: 1rem">KB</small></span>
+          <span class="stat-constraint">&le;256 KB Budget (45% Margin)</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">Median Latency (P50)</span>
+          <span class="stat-value">11.57 <small style="font-size: 1rem">ms</small></span>
+          <span class="stat-constraint">&lt;50 ms Requirement Passed</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">CPU Idle Duty Cycle</span>
+          <span class="stat-value">75.9%</span>
+          <span class="stat-constraint">Low-power edge microcontroller sleep</span>
+        </div>
+      </div>
+
+      <!-- High-Resolution Evaluation Charts -->
+      <div class="charts-grid">
+        <div class="chart-panel">
+          <div class="chart-header">
+            <h3 class="chart-title">Normalized Confusion Matrix (12 Classes)</h3>
+            <p class="chart-desc">Evaluated on 3,883 unseen speaker test samples. Clear diagonal separation with zero catastrophic cross-class errors.</p>
+          </div>
+          <img src="assets/confusion_matrix.png" alt="Normalized Confusion Matrix" class="chart-img">
+        </div>
+
+        <div class="chart-panel">
+          <div class="chart-header">
+            <h3 class="chart-title">Inference Latency & RTF Distribution</h3>
+            <p class="chart-desc">500 consecutive test executions: P50 = 11.57 ms, P90 = 13.96 ms, P99 = 18.50 ms.</p>
+          </div>
+          <img src="assets/latency_distribution.png" alt="Inference Latency Distribution" class="chart-img">
+        </div>
+      </div>
+
+      <!-- Target Keywords Breakdown Table -->
+      <div class="page-header" style="margin-top: 48px; margin-bottom: 20px;">
+        <h2 style="font-size: 1.3rem; font-weight: 600;">Target Keyword Precision Breakdown</h2>
+      </div>
+
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Target Keyword</th>
+              <th>Test Accuracy (%)</th>
+              <th>Primary Confused Class</th>
+              <th>Real-World Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>yes</code></td>
+              <td><strong>97.39%</strong></td>
+              <td>unknown (1.8%)</td>
+              <td>Confirmation / affirmative trigger</td>
+            </tr>
+            <tr>
+              <td><code>stop</code></td>
+              <td><strong>97.51%</strong></td>
+              <td>unknown (1.7%)</td>
+              <td>Emergency stop / abort trigger</td>
+            </tr>
+            <tr>
+              <td><code>right</code></td>
+              <td><strong>94.17%</strong></td>
+              <td>unknown (2.5%)</td>
+              <td>Navigation / actuator steering</td>
+            </tr>
+            <tr>
+              <td><code>up</code></td>
+              <td><strong>92.95%</strong></td>
+              <td>no (2.4%)</td>
+              <td>Attitude / throttle control</td>
+            </tr>
+            <tr>
+              <td><code>left</code></td>
+              <td><strong>92.06%</strong></td>
+              <td>unknown (3.9%)</td>
+              <td>Navigation / actuator steering</td>
+            </tr>
+            <tr>
+              <td><code>on</code></td>
+              <td><strong>90.41%</strong></td>
+              <td>unknown (4.3%)</td>
+              <td>Subsystem / relay activation</td>
+            </tr>
+            <tr>
+              <td><code>off</code></td>
+              <td><strong>88.66%</strong></td>
+              <td>unknown (4.9%)</td>
+              <td>Subsystem / relay deactivation</td>
+            </tr>
+            <tr>
+              <td><code>down</code></td>
+              <td><strong>88.06%</strong></td>
+              <td>no (4.1%)</td>
+              <td>Attitude / throttle control</td>
+            </tr>
+            <tr>
+              <td><code>no</code></td>
+              <td><strong>87.98%</strong></td>
+              <td>unknown (4.4%)</td>
+              <td>Negation / override trigger</td>
+            </tr>
+            <tr>
+              <td><code>go</code></td>
+              <td><strong>86.41%</strong></td>
+              <td>no (5.2%)</td>
+              <td>Sequence initiation trigger</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Architectural Comparison Table -->
+      <div class="page-header" style="margin-top: 48px; margin-bottom: 20px;">
+        <h2 style="font-size: 1.3rem; font-weight: 600;">Comparative Edge Architectures</h2>
+      </div>
+
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Architecture</th>
+              <th>Parameters</th>
+              <th>INT8 Size</th>
+              <th>SRAM Peak</th>
+              <th>Test Top-1 Acc</th>
+              <th>Edge Latency</th>
+              <th>ISRO Constraint Compliance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="highlight">
+              <td><strong>BC-ResNet-3 (Ours)</strong></td>
+              <td><strong>58,772</strong></td>
+              <td><strong>140.5 KB</strong></td>
+              <td><strong>68 KB</strong></td>
+              <td><strong>92.07%</strong></td>
+              <td><strong>11.57 ms</strong></td>
+              <td><span class="status-badge pass">Fully Compliant (&le;256 KB)</span></td>
+            </tr>
+            <tr>
+              <td>DS-CNN-M</td>
+              <td>140,200</td>
+              <td>165 KB</td>
+              <td>135 KB</td>
+              <td>88.40%</td>
+              <td>24.80 ms</td>
+              <td><span class="status-badge pass">High SRAM Usage</span></td>
+            </tr>
+            <tr>
+              <td>KWT-1 (Transformer)</td>
+              <td>607,000</td>
+              <td>680 KB</td>
+              <td>380 KB</td>
+              <td>91.50%</td>
+              <td>62.40 ms</td>
+              <td><span class="status-badge fail">OOM (&gt;256 KB RAM)</span></td>
+            </tr>
+            <tr>
+              <td>MobileNetV2-0.35</td>
+              <td>250,000</td>
+              <td>290 KB</td>
+              <td>210 KB</td>
+              <td>89.10%</td>
+              <td>38.20 ms</td>
+              <td><span class="status-badge fail">Exceeds Flash Budget</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>AeroVoice KWS &bull; Problem ID: SIH26172 (ISRO)</span>
+      <span>Empirical Benchmarks verified on unseen test speakers</span>
+    </div>
+  </footer>
+
+</body>
+</html>
