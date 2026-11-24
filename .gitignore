@@ -1,0 +1,10 @@
+.venv/
+.venv_gpu/
+__pycache__/
+*.pyc
+data/
+*.tar.gz
+*.pt
+deploy/*.onnx
+!public/model/kws_e2e.onnx
+.system_generated/
