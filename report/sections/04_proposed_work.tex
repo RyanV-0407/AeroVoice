@@ -1,0 +1,207 @@
+\chapter{Proposed Methodology \& System Architecture}
+
+\section{High-Level Architectural Workflow}
+To satisfy the rigorous constraints of the ISRO SIH26172 problem statement, we propose an integrated, edge-native system architecture entitled \textbf{AeroVoice}. The end-to-end processing pipeline transforms raw acoustic analog signals into hardened, debounced keyword classification triggers and lossless socket streams through four tightly coupled stages:
+
+\begin{enumerate}
+    \item \textbf{Acoustic Front-End \& Pre-Roll Circular Ingestion:} Continuous 16-bit Pulse Code Modulation (PCM) audio at a standard $16\text{ kHz}$ sampling frequency is fed into a zero-copy, mutex-protected circular ring buffer holding $3,200$ samples ($200\text{ ms}$).
+    \item \textbf{Differentiable 1D Convolutional Mel-Spectrogram Engine:} Fixed-stride 1D convolution DFT kernels extract a 2D time-frequency log-mel representation directly on the edge processing core.
+    \item \textbf{Broadcast Residual Deep Classifier (BC-ResNet-3):} Decoupled temporal depthwise separable convolutions and broadcasted frequency residual blocks compute class logit distributions.
+    \item \textbf{Dual-Threshold Hysteresis \& Downstream Handoff Controller:} Dual decision thresholds with temporal debounce verify triggering events and simultaneously flush the pre-roll buffer to downstream ASR engines.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.5cm and 2.0cm,
+    every node/.style={font=\sffamily\small},
+    block/.style={rectangle, draw=isroblue, fill=white, rounded corners=6pt, line width=1.2pt, minimum width=3.4cm, minimum height=1.3cm, text centered, inner sep=6pt, drop shadow={opacity=0.2}},
+    activeblock/.style={rectangle, draw=accentblue, fill=accentblue!6, rounded corners=6pt, line width=1.4pt, minimum width=3.4cm, minimum height=1.3cm, text centered, inner sep=6pt},
+    sensorblock/.style={ellipse, draw=darkslate, fill=darkslate!8, line width=1.2pt, minimum width=2.8cm, minimum height=1.1cm, text centered},
+    arrow/.style={-{Stealth[scale=1.1]}, line width=1.3pt, color=isroblue},
+    bypass/.style={-{Stealth[scale=1.1]}, dashed, line width=1.2pt, color=softgreen}
+]
+
+    % Nodes
+    \node (mic) [sensorblock] {\textbf{Analog Mic Input}\\$16\text{ kHz}$ 1-Ch PCM};
+    \node (ring) [block, right=of mic] {\textbf{Thread-Safe Ring Buffer}\\$200\text{ ms}$ Rolling Cache\\($3,200$ Samples)};
+    \node (stft) [block, right=of ring] {\textbf{Conv1D STFT + Mel Bank}\\$40$ Filterbanks, $30\text{ ms}$ Win\\Tensor: $[1, 1, 40, 101]$};
+    
+    \node (bcresnet) [activeblock, below=of stft] {\textbf{BC-ResNet-3 Engine}\\1D Temp DW + 2D Broadcast\\$58,772$ Params (INT8)};
+    \node (hyst) [block, left=of bcresnet] {\textbf{Dual Hysteresis Filter}\\$T_{\text{high}}=0.85, T_{\text{low}}=0.40$\\Debounce Window: $250\text{ ms}$};
+    \node (handoff) [activeblock, left=of hyst, draw=softgreen, fill=softgreen!8] {\textbf{Lossless Audio Handoff}\\Zero-Copy Socket Stream\\Zero Phoneme Clipping};
+
+    % Connections
+    \draw [arrow] (mic) -- node[above] {\scriptsize $16\text{ kHz}$} (ring);
+    \draw [arrow] (ring) -- node[above] {\scriptsize $50\text{ ms}$ Hop} (stft);
+    \draw [arrow] (stft) -- node[right] {\scriptsize Log-Mel} (bcresnet);
+    \draw [arrow] (bcresnet) -- node[above] {\scriptsize Softmax $\bm{p}$} (hyst);
+    \draw [arrow] (hyst) -- node[above] {\scriptsize Trigger Confirmed} (handoff);
+
+    % Pre-Roll Direct Bypass
+    \draw [bypass] (ring.south) -- ++(0,-0.6) -| node[pos=0.25, below] {\scriptsize Pre-Roll Retention Flow ($200\text{ ms}$ leading phoneme packet)} (handoff.north);
+
+\end{tikzpicture}
+\caption{Complete AeroVoice High-Level Signal Flow and Handoff Architecture (Draw.io Topology).}
+\label{fig:high_level_architecture}
+\end{figure}
+
+\section{The Broadcast Residual Network (BC-ResNet-3)}
+Standard 2D Convolutional Neural Networks treat audio spectrograms identically to photographic images, performing dense matrix multiplications across both temporal and frequency dimensions simultaneously:
+\begin{equation}
+y[i, j, k] = \sum_{c} \sum_{u=-K_t}^{K_t} \sum_{v=-K_f}^{K_f} W_k[c, u, v] \cdot x[c, i+u, j+v]
+\end{equation}
+While effective for high-end GPUs, this approach is disastrous for microcontrollers: the computational complexity scales with $\mathcal{O}(C_{\text{in}} \cdot C_{\text{out}} \cdot K_t \cdot K_f \cdot T \cdot F)$. For an input spectrogram of size $F=40$ and $T=101$, intermediate feature maps overwhelm the strict $128\text{ KB}$ SRAM budget.
+
+To circumvent this limitation, we deploy \textbf{BC-ResNet-3}. The core concept is based on \textit{spatial decoupling with frequency broadcasting}. The network breaks the 2D spatial convolution into two distinct, highly efficient computational operators:
+\begin{enumerate}
+    \item \textbf{1D Temporal Depthwise Convolution:} A temporal filter of size $K_t \times 1$ that slides solely along the time dimension independently for each channel. This models temporal acoustic progression (phoneme transitions) with negligible FLOPs:
+    \begin{equation}
+    x_{\text{temp}}[c, t, f] = \sum_{u=-K_t/2}^{K_t/2} W_{\text{dw}}[c, u] \cdot x[c, t+u, f]
+    \end{equation}
+    
+    \item \textbf{Frequency-Direction Global Pooling \& Broadcast Addition:} Rather than performing dense 2D spatial cross-correlations across the frequency axis $F$, global context is extracted by performing an average pooling operation across the frequency axis:
+    \begin{equation}
+    z[c, t] = \frac{1}{F} \sum_{f=1}^{F} x_{\text{temp}}[c, t, f]
+    \end{equation}
+    The resulting context vector $z[c, t]$ is transformed via a point-wise $1 \times 1$ convolution and then \textit{broadcast-added} across all frequency channels:
+    \begin{equation}
+    x_{\text{broadcast}}[c, t, f] = x_{\text{temp}}[c, t, f] + \mathcal{B}\Bigl(W_{\text{bc}} \ast_{1\times 1} z[c, t]\Bigr)
+    \end{equation}
+    where $\mathcal{B}(\cdot)$ denotes the broadcast replication operator along the frequency dimension.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.1cm and 1.4cm,
+    box/.style={rectangle, draw=isroblue, fill=white, rounded corners=4pt, line width=1pt, minimum width=3.0cm, minimum height=0.8cm, text centered, font=\sffamily\footnotesize},
+    dwbox/.style={rectangle, draw=accentblue, fill=accentblue!8, rounded corners=4pt, line width=1.2pt, minimum width=3.4cm, minimum height=0.9cm, text centered, font=\sffamily\footnotesize},
+    poolbox/.style={rectangle, draw=softgreen, fill=softgreen!8, rounded corners=4pt, line width=1.2pt, minimum width=3.4cm, minimum height=0.9cm, text centered, font=\sffamily\footnotesize},
+    circ/.style={circle, draw=isroblue, fill=white, line width=1pt, inner sep=2pt, font=\sffamily\small},
+    arr/.style={-{Stealth[scale=1.0]}, line width=1pt, color=darkslate}
+]
+
+    \node (in) [box, fill=darkslate!6] {Input: $\bm{X} \in \mathbb{R}^{C \times T \times F}$};
+    \node (pw1) [box, below=0.7cm of in] {$1 \times 1$ Conv + BN + SiLU};
+    \node (temp) [dwbox, below=0.7cm of pw1] {1D Temporal DW-Conv ($K_t \times 1$) + BN};
+    
+    % Split into frequency pooling and bypass
+    \node (pool) [poolbox, below left=1.0cm and -0.4cm of temp] {AvgPool over $F$ $\to \mathbb{R}^{C \times T \times 1}$};
+    \node (conv_bc) [box, below=0.6cm of pool] {$1 \times 1$ Pointwise Conv};
+    \node (bc) [poolbox, below=0.6cm of conv_bc] {Broadcast $\mathcal{B} \to \mathbb{R}^{C \times T \times F}$};
+    
+    \node (add_bc) [circ, below right=1.6cm and 0.5cm of bc] {$+$};
+    \node (pw2) [box, below=0.8cm of add_bc] {$1 \times 1$ Conv + BN};
+    \node (residual) [circ, below=0.8cm of pw2] {$+$};
+    \node (out) [box, fill=darkslate!6, below=0.7cm of residual] {Output: $\bm{Y} \in \mathbb{R}^{C' \times T' \times F'}$};
+
+    % Connections
+    \draw [arr] (in) -- (pw1);
+    \draw [arr] (pw1) -- (temp);
+    
+    % Branches from temp
+    \draw [arr] (temp.south) -| (pool.north);
+    \draw [arr] (pool) -- (conv_bc);
+    \draw [arr] (conv_bc) -- (bc);
+    \draw [arr] (bc.south) |- (add_bc.west);
+    \draw [arr] (temp.south) -- ++(0,-1.0) -| (add_bc.north);
+    
+    \draw [arr] (add_bc) -- (pw2);
+    \draw [arr] (pw2) -- (residual);
+    
+    % Residual shortcut
+    \draw [arr] (in.east) -- ++(1.4,0) |- node[pos=0.25, right, font=\scriptsize] {Identity or $1\times 1$ Proj} (residual.east);
+    \draw [arr] (residual) -- (out);
+
+\end{tikzpicture}
+\caption{Detailed Micro-Architecture of the Broadcast Residual Block (BC-ResBlock).}
+\label{fig:bc_block}
+\end{figure}
+
+\section{Structural Topology of BC-ResNet-3}
+The network comprises an initial 2D spatial convolution stem followed by four stages of cascading BC-ResBlocks, finishing with a global temporal-frequency pooling layer and linear classification projection:
+
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Architectural Specification of BC-ResNet-3}
+\label{tab:bc_resnet_layers}
+\begin{tabularx}{\textwidth}{lccccc}
+\toprule
+\textbf{Stage / Layer} & \textbf{Operator Type} & \textbf{Input Dim ($C, F, T$)} & \textbf{Kernel} & \textbf{Stride} & \textbf{Output Channels ($C$)} \\
+\midrule
+Stem & Conv2D + BN + SiLU & $(1, 40, 101)$ & $5 \times 5$ & $(1, 2)$ & $16$ \\
+\midrule
+Stage 1 & BC-ResBlock $\times 2$ & $(16, 40, 51)$ & $3 \times 1$ & $(1, 1)$ & $16$ \\
+Stage 2 & BC-ResBlock $\times 2$ & $(16, 40, 51)$ & $3 \times 1$ & $(2, 1)$ & $24$ \\
+Stage 3 & BC-ResBlock $\times 2$ & $(24, 20, 51)$ & $3 \times 1$ & $(2, 1)$ & $32$ \\
+Stage 4 & BC-ResBlock $\times 2$ & $(32, 10, 51)$ & $3 \times 1$ & $(1, 1)$ & $40$ \\
+\midrule
+Head & AvgPool2D & $(40, 10, 51)$ & $(10, 51)$ & -- & $40$ \\
+Classifier & Linear Dense + Softmax & $(40)$ & -- & -- & $12$ Classes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Sub-Spectral Normalization (SSN)}
+Conventional Batch Normalization (BN) computes mean $\mu$ and variance $\sigma^2$ globally across entire feature maps. In audio spectrograms, this causes severe degradation: low-frequency acoustic energy (fundamental pitch, vocal tract formants) is conflated with high-frequency noise (turbulent air, fan hum), resulting in smeared features.
+
+We mitigate this by integrating \textbf{Sub-Spectral Normalization (SSN)}. For a log-mel spectrogram tensor $X \in \mathbb{R}^{B \times C \times F \times T}$, we subdivide the $F=40$ frequency channels into $S=4$ distinct, contiguous frequency sub-bands:
+\begin{equation}
+X = [X_1, X_2, \dots, X_S], \quad \text{where } X_s \in \mathbb{R}^{B \times C \times \frac{F}{S} \times T}
+\end{equation}
+Normalization statistics are computed strictly within each sub-band:
+\begin{equation}
+\mu_s = \frac{S}{B \cdot C \cdot F \cdot T} \sum_{b=1}^{B}\sum_{c=1}^{C}\sum_{f=1}^{F/S}\sum_{t=1}^{T} X_s[b, c, f, t]
+\end{equation}
+\begin{equation}
+\sigma_s^2 = \frac{S}{B \cdot C \cdot F \cdot T} \sum_{b=1}^{B}\sum_{c=1}^{C}\sum_{f=1}^{F/S}\sum_{t=1}^{T} \Bigl(X_s[b, c, f, t] - \mu_s\Bigr)^2 + \epsilon
+\end{equation}
+This isolates low-frequency speech components ($20\text{--}1500\text{ Hz}$) from high-frequency aerospace structural vibrations ($3000\text{--}8000\text{ Hz}$), yielding vastly superior noise robustness.
+
+\section{Lossless Audio Handoff Protocol}
+A critical requirement of ISRO Problem Statement SIH26172 is preventing phonetic clipping during trigger handoff. Traditional voice spotters trigger an interrupt, following which the downstream ASR subsystem initializes and begins audio acquisition. In this $150\text{--}300\text{ ms}$ blind window, the initial consonant phonemes (e.g., the leading $/s/$ in \texttt{"stop"}, or the $/y/$ in \texttt{"yes"}) are permanently lost, causing severe word error rates in the primary recognizer.
+
+We resolve this by architecting a \textbf{Thread-Safe Circular Pre-Roll Audio Buffer}. 
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.2cm,
+    cell/.style={rectangle, draw=isroblue, fill=isroblue!8, minimum width=0.9cm, minimum height=1.1cm, line width=1pt, font=\sffamily\scriptsize},
+    preroll/.style={rectangle, draw=accentblue, fill=accentblue!20, minimum width=0.9cm, minimum height=1.1cm, line width=1.2pt, font=\sffamily\scriptsize},
+    active/.style={rectangle, draw=softgreen, fill=softgreen!20, minimum width=0.9cm, minimum height=1.1cm, line width=1.2pt, font=\sffamily\scriptsize}
+]
+
+    % Ring buffer cells
+    \node (c1) [cell] {$t_{-8}$};
+    \node (c2) [cell, right=0.1cm of c1] {$t_{-7}$};
+    \node (c3) [cell, right=0.1cm of c2] {$t_{-6}$};
+    \node (c4) [preroll, right=0.1cm of c3] {$t_{-5}$};
+    \node (c5) [preroll, right=0.1cm of c4] {$t_{-4}$};
+    \node (c6) [preroll, right=0.1cm of c5] {$t_{-3}$};
+    \node (c7) [preroll, right=0.1cm of c6] {$t_{-2}$};
+    \node (c8) [preroll, right=0.1cm of c7] {$t_{-1}$};
+    \node (c9) [active, right=0.1cm of c8] {$t_{0}$};
+    \node (c10) [cell, right=0.1cm of c9] {$t_{+1}$};
+    \node (c11) [cell, right=0.1cm of c10] {$t_{+2}$};
+
+    % Labels
+    \node [above=0.3cm of c6, font=\sffamily\footnotesize, color=accentblue] {\textbf{200 ms Pre-Roll Cache ($3,200$ Samples)}};
+    \draw [accentblue, line width=1.2pt] ($(c4.north west)+(0,0.15)$) -- ($(c8.north east)+(0,0.15)$);
+
+    \node [above=0.3cm of c9, font=\sffamily\footnotesize, color=softgreen] {\textbf{Trigger Instant}};
+    \draw [->, >=stealth, line width=1.2pt, color=softgreen] ($(c9.north)+(0,0.6)$) -- (c9.north);
+
+    \node [below=0.4cm of c6, font=\sffamily\small] {Complete Pre-Roll Packet + Live PCM Pushed to ASR Socket with Zero Delay};
+
+\end{tikzpicture}
+\caption{Circular Ring Buffer Operation Demonstrating Lossless Pre-Roll Audio Handoff.}
+\label{fig:ring_buffer_handoff}
+\end{figure}
+
+The buffer maintains a continuous sliding window of the past $3,200$ 16-bit PCM samples ($200\text{ ms}$). When the dual-hysteresis detector triggers:
+\begin{enumerate}
+    \item The handoff controller issues an atomic read pointer lock on the circular buffer.
+    \item The leading $3,200$ samples representing the unclipped onset phonemes are extracted and prepended to the live streaming socket.
+    \item Downstream ASR engines receive the seamless, complete waveform starting from acoustic silence prior to speech onset, ensuring zero phoneme loss.
+\end{enumerate}

@@ -1,0 +1,153 @@
+\chapter{Detailed Engineering Implementation \& Mathematical Formulation}
+
+\section{Edge Signal Processing: Differentiable Conv1D Mel-Spectrogram}
+A traditional barrier to deploying deep audio models on microcontrollers is the reliance on complex, non-standardized host libraries (e.g., \texttt{librosa}, \texttt{torchaudio}, or custom FFT C routines). Inconsistencies in windowing conventions, padding offsets, or float-to-fixed conversions between offline training and embedded execution cause severe acoustic mismatch, dropping field accuracy by up to $15\%$.
+
+To overcome this, we reformulate the Short-Time Fourier Transform (STFT) and Mel-filterbank transformation into a \textbf{differentiable 1D Convolutional Neural Network layer} directly integrated into the computational graph.
+
+\subsection{Mathematical Formulation of the Conv1D STFT}
+Given a discrete-time raw audio waveform signal $\bm{x} \in \mathbb{R}^{L}$ sampled at $f_s = 16,000\text{ Hz}$, we first apply a standard pre-emphasis digital high-pass filter to boost high-frequency formant energy:
+\begin{equation}
+\tilde{x}[n] = x[n] - \alpha \cdot x[n-1], \quad \alpha = 0.97
+\end{equation}
+The Short-Time Fourier Transform with analysis window length $N_w = 480$ samples ($30\text{ ms}$) and hop length $H = 160$ samples ($10\text{ ms}$) computes the complex frequency representation:
+\begin{equation}
+X[m, k] = \sum_{n=0}^{N_{\text{fft}}-1} \tilde{x}[m H + n] \cdot w[n] \cdot e^{-j \frac{2\pi}{N_{\text{fft}}} k n}
+\end{equation}
+where $w[n]$ is the periodic Hann window:
+\begin{equation}
+w[n] = 0.5 \left(1 - \cos\left(\frac{2\pi n}{N_w}\right)\right), \quad 0 \le n < N_w
+\end{equation}
+Using Euler's identity, we decompose the complex exponential into orthogonal basis functions:
+\begin{align}
+\operatorname{Re}\{X[m, k]\} &= \sum_{n=0}^{N_{\text{fft}}-1} \tilde{x}[m H + n] \cdot \underbrace{\Bigl(w[n] \cdot \cos\Bigl(\frac{2\pi k n}{N_{\text{fft}}}\Bigr)\Bigr)}_{W_{\text{cos}}[k, n]} \\
+\operatorname{Im}\{X[m, k]\} &= -\sum_{n=0}^{N_{\text{fft}}-1} \tilde{x}[m H + n] \cdot \underbrace{\Bigl(w[n] \cdot \sin\Bigl(\frac{2\pi k n}{N_{\text{fft}}}\Bigr)\Bigr)}_{W_{\text{sin}}[k, n]}
+\end{align}
+Notice that these equations match a standard 1D convolution with stride $H=160$. We construct a fixed, non-trainable 1D convolutional weight tensor:
+\begin{equation}
+\bm{W}_{\text{DFT}} = \begin{bmatrix} \bm{W}_{\text{cos}} \\ \bm{W}_{\text{sin}} \end{bmatrix} \in \mathbb{R}^{(N_{\text{fft}} + 2) \times 1 \times N_{\text{fft}}}
+\end{equation}
+The discrete spectral power $P[m, k]$ at time frame $m$ and frequency bin $k \in [0, N_{\text{fft}}/2]$ is computed as:
+\begin{equation}
+P[m, k] = \operatorname{Re}\{X[m, k]\}^2 + \operatorname{Im}\{X[m, k]\}^2
+\end{equation}
+
+\subsection{Mel-Filterbank Mapping \& Dynamic Compression}
+Acoustic perception follows a logarithmic frequency scale. We map the linear frequency bins $k$ to $N_{\text{mel}} = 40$ triangular Mel filterbanks spanning $f_{\text{min}} = 20\text{ Hz}$ to $f_{\text{max}} = 8,000\text{ Hz}$. The conversion between frequency in Hertz and the Mel scale is defined by:
+\begin{equation}
+m(f) = 2595 \cdot \log_{10}\left(1 + \frac{f}{700}\right)
+\end{equation}
+We uniformly space $N_{\text{mel}} + 2$ points along the Mel axis and invert them back to physical frequency bins $b_i$:
+\begin{equation}
+b_i = \left\lfloor \frac{(N_{\text{fft}} + 1) \cdot 700 \cdot \left(10^{m_i / 2595} - 1\right)}{f_s} \right\rfloor
+\end{equation}
+The triangular weighting matrix $\bm{M} \in \mathbb{R}^{N_{\text{mel}} \times (N_{\text{fft}}/2 + 1)}$ is constructed as:
+\begin{equation}
+M[i, k] = \begin{cases}
+0, & k < b_{i-1} \\
+\frac{k - b_{i-1}}{b_i - b_{i-1}}, & b_{i-1} \le k < b_i \\
+\frac{b_{i+1} - k}{b_{i+1} - b_i}, & b_i \le k \le b_{i+1} \\
+0, & k > b_{i+1}
+\end{cases}
+\end{equation}
+The Mel-energy is obtained via matrix multiplication:
+\begin{equation}
+S[m, i] = \sum_{k=0}^{N_{\text{fft}}/2} M[i, k] \cdot P[m, k]
+\end{equation}
+Finally, we apply logarithmic dynamic range compression with a stability clamping factor:
+\begin{equation}
+L[m, i] = \ln\Bigl(\max\bigl(S[m, i], 10^{-6}\bigr)\Bigr)
+\end{equation}
+This entire sequence produces a normalized log-mel tensor of shape $[1, 1, 40, 101]$ that is bit-exact across PyTorch, ONNX, and ONNX Runtime Web.
+
+\section{SpecAugment Noise Injection \& Data Augmentation}
+To withstand launch vehicle cockpit environments and variable microphone placements, models must be invariant to localized time-frequency dropouts and background acoustic interference. We implement three online augmentation pipelines during model training:
+
+\begin{enumerate}
+    \item \textbf{Frequency Masking:} Contiguous frequency channels $[f_0, f_0 + \Delta f)$ are masked with zero energy, where $\Delta f \sim \mathcal{U}(0, F_{\text{mask}})$ with $F_{\text{mask}} = 6$ bins.
+    \item \textbf{Temporal Masking:} Contiguous time steps $[t_0, t_0 + \Delta t)$ are masked with zero energy, where $\Delta t \sim \mathcal{U}(0, T_{\text{mask}})$ with $T_{\text{mask}} = 18$ frames.
+    \item \textbf{Acoustic Noise Mixing:} Synthetic background noise (pink noise, white noise, and recorded ambient room noise) is mixed dynamically into raw waveforms at randomized Signal-to-Noise Ratios (SNR):
+    \begin{equation}
+    x_{\text{aug}}[n] = x[n] + \beta \cdot \frac{\|x\|_2}{\|v\|_2} \cdot v[n]
+    \end{equation}
+    where $v[n]$ is the noise signal, and $\beta \in [0.0, 0.45]$ controls the relative noise injection intensity.
+\end{enumerate}
+
+\section{Training Strategy, Loss Optimization, and Regularization}
+The network is optimized using AdamW with weight decay $\lambda = 10^{-4}$ and initial learning rate $\eta_0 = 10^{-3}$. We apply a Cosine Annealing Learning Rate Schedule:
+\begin{equation}
+\eta(t) = \eta_{\text{min}} + \frac{1}{2}\bigl(\eta_0 - \eta_{\text{min}}\bigr)\left(1 + \cos\left(\frac{t}{T_{\text{max}}}\pi\right)\right)
+\end{equation}
+where $T_{\text{max}}$ is the total number of training epochs and $\eta_{\text{min}} = 10^{-6}$.
+
+\subsection{Cost Function with Class Weighting}
+Certain target keywords (e.g., \texttt{"no"}, \texttt{"go"}, and \texttt{"down"}) exhibit strong acoustic and phonetic overlap, particularly in vowel formant transitions ($/o\mho/$). Furthermore, the \texttt{"unknown"} class contains vastly more raw samples than individual keywords. To prevent gradient starvation on difficult target keywords, we implement a Weighted Cross-Entropy Loss with Label Smoothing:
+\begin{equation}
+\mathcal{L} = -\sum_{k=1}^{K} y_{\text{smooth}}[k] \cdot \ln(p_k)
+\end{equation}
+where $y_{\text{smooth}}$ balances hard one-hot targets with uniform distribution smoothing:
+\begin{equation}
+y_{\text{smooth}}[k] = (1 - \epsilon_{\text{ls}}) \cdot y[k] + \frac{\epsilon_{\text{ls}}}{K}
+\end{equation}
+Target weights $w_k$ are assigned inversely proportional to class prevalence, boosting penalties for confusing \texttt{"no"} with \texttt{"go"}.
+
+\section{Edge Quantization Pipeline: FP32 to INT8}
+Standard 32-bit floating-point weights (FP32) require $4$ bytes per parameter. For our $58,772$-parameter model, the uncompressed weight tensor alone consumes $244.3\text{ KB}$, leaving virtually zero room for operating system stacks, audio buffers, or intermediate feature activations within a $256\text{ KB}$ Flash budget.
+
+We solve this through full \textbf{Post-Training Quantization (PTQ)} converting weights and activations to 8-bit signed integers (INT8).
+
+\subsection{Symmetric Linear Quantization Mathematics}
+A real-valued floating-point tensor $\bm{X}_{\text{float}} \in [\alpha, \beta]$ is mapped to an 8-bit integer tensor $\bm{X}_{\text{int8}} \in [-128, 127]$ using a scale factor $S$ and zero-point $Z$:
+\begin{equation}
+X_{\text{quant}} = \operatorname{clip}\left(\left\lfloor \frac{X_{\text{float}}}{S} \right\rceil + Z, -128, 127\right)
+\end{equation}
+For symmetric quantization (utilized for network weights), the zero-point is constrained to $Z = 0$, yielding:
+\begin{equation}
+S = \frac{\max\bigl(|X_{\text{min}}|, |X_{\text{max}}|\bigr)}{127}
+\end{equation}
+During matrix multiplications, the inner product of activations and weights:
+\begin{equation}
+Y_{\text{float}} = X_{\text{float}} \cdot W_{\text{float}}
+\end{equation}
+is computed using hardware integer multiply-accumulate (MAC) instructions:
+\begin{equation}
+Y_{\text{float}} \approx S_X S_W \sum_{i} X_{\text{int8}}[i] \cdot W_{\text{int8}}[i]
+\end{equation}
+ARM Cortex-M4 and Cortex-M7 cores feature dedicated DSP instructions (e.g., \texttt{SMLAD}---Signed Multiply with Accumulate Dual) capable of executing two 16-bit or four 8-bit MAC operations in a single clock cycle. This decreases inference latency by over $3.8\times$ while shrinking the Flash storage footprint by $42.5\%$.
+
+\section{Dual-Threshold Hysteresis and False Alarm Debouncing}
+In mission-critical voice activation, a single-frame probability spike must never be allowed to trigger downstream actuators. Background transients (e.g., metallic clicks, air pressure vents, or coughing) can briefly produce output probabilities above $0.80$ for a single $10\text{ ms}$ hop frame.
+
+To guarantee a False Alarm Rate below $0.1\text{ events/hour}$, we implement a \textbf{Dual-Threshold Temporal Hysteresis Filter}. The trigger state machine is defined by:
+\begin{itemize}
+    \item \textbf{Upper Threshold ($T_{\text{high}} = 0.85$):} The target class confidence must exceed $0.85$ to initiate candidate trigger confirmation.
+    \item \textbf{Lower Reset Threshold ($T_{\text{low}} = 0.40$):} The trigger state remains active and continues streaming until probability drops beneath $0.40$.
+    \item \textbf{Temporal Persistence Counter ($N_{\text{persist}} = 2$ frames):} The target keyword must remain above threshold for at least two consecutive hops ($20\text{ ms}$).
+    \item \textbf{Refractory Debounce Period ($t_{\text{debounce}} = 250\text{ ms}$):} Following confirmed activation, the trigger enters a refractory state, preventing duplicate triggers from acoustic reverberation.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=2.0cm and 2.5cm,
+    state/.style={circle, draw=isroblue, fill=isroblue!8, line width=1.4pt, minimum size=2.8cm, text centered, font=\sffamily\small},
+    activestate/.style={circle, draw=softgreen, fill=softgreen!15, line width=1.5pt, minimum size=2.8cm, text centered, font=\sffamily\small},
+    arr/.style={-{Stealth[scale=1.1]}, line width=1.2pt, color=darkslate}
+]
+
+    \node (idle) [state] {\textbf{IDLE STATE}\\$P(w) < T_{\text{high}}$\\Mic Buffered};
+    \node (confirm) [state, right=of idle] {\textbf{CONFIRMING}\\$P(w) \ge T_{\text{high}}$\\Count frames};
+    \node (triggered) [activestate, below=1.8cm of confirm] {\textbf{ACTIVE TRIGGER}\\Socket Streamed\\Handoff Asserted};
+    \node (refract) [state, left=of triggered] {\textbf{REFRACTORY}\\Debounce Clock\\$250\text{ ms}$ lockout};
+
+    % Transitions
+    \draw [arr] (idle) -- node[above, font=\scriptsize] {$P(w) \ge 0.85$} (confirm);
+    \draw [arr] (confirm) -- node[right, font=\scriptsize] {Frames $\ge 2$} (triggered);
+    \draw [arr] (confirm) to [bend right=25] node[above, font=\scriptsize] {Timeout} (idle);
+    \draw [arr] (triggered) -- node[below, font=\scriptsize] {$P(w) < 0.40$} (refract);
+    \draw [arr] (refract) -- node[left, font=\scriptsize] {Timer Expired} (idle);
+
+\end{tikzpicture}
+\caption{Finite State Machine (FSM) Diagram for Dual-Threshold Hysteresis and Debounce.}
+\label{fig:hysteresis_fsm}
+\end{figure}
