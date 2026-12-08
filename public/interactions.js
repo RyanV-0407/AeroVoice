@@ -47,7 +47,7 @@
     });
   }
 
-  const initialTheme = getPreferredTheme();
+  const initialTheme = "dark";
   applyTheme(initialTheme);
 
   // --- 2. Custom Magnetic Dual-Ring Cursor with Particle Trail ---

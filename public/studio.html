@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AeroVoice KWS • Edge Voice Intelligence (ISRO SIH26172)</title>
+<meta content="Sub-20ms Deep Learning Keyword Spotting engine running 100% client-side via ONNX Runtime Web." name="description"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="style.css" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<link href="cinema.css" rel="stylesheet"/><link href="chapters.css" rel="stylesheet"/><link href="experience.css" rel="stylesheet"/></head>
+<body class="subcinema studio">
+<!-- Minimal Global Navbar -->
+<header class="nav"><a class="logo" href="index.html">aero<span>voice.</span></a><nav><a href="index.html">Home</a><a href="benchmarks.html">Performance</a><a href="architecture.html">Architecture</a></nav><a class="pill" href="studio.html">Launch studio ↗</a></header>
+<!-- Main Content: Focused Studio Workstation -->
+<section class="chapter-hero"><canvas aria-hidden="true" class="chapter-field" data-art="rings"></canvas><div class="chapter-copy"><div class="eyebrow"><i></i> 02 / STUDIO / SIH26172</div><h1>Speak.<br/><em>Be understood.</em></h1><p>Your voice is the input. The neural engine listens, recognizes and responds, entirely on your device.</p><a class="cta" href="#workspace">Explore studio ↓</a></div><div class="chapter-foot"><span>02 — STUDIO</span><span>SCROLL TO EXPLORE ↓</span><span>EDGE AUDIO / 16 kHz</span></div></section><main class="page-main" id="workspace">
+<div class="container"><div class="section-intro"><div class="eyebrow">02.1 / STUDIO</div><h2>The listening room.</h2><div class="header-status">
+<span class="status-indicator" id="statusDot"></span>
+<span id="statusLabel">Loading Model...</span>
+</div></div>
+<!-- Studio Workstation Grid -->
+<div class="studio-grid">
+<!-- Left: Acoustic Capture & Controls -->
+<div class="panel capture">
+<div class="module-number">01 / SIGNAL ACQUISITION</div><div class="panel-header">
+<span class="panel-title">
+<svg fill="none" height="14" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24" width="14">
+<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+<path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+</svg>
+              Acoustic Input &amp; Waveform
+            </span>
+<span class="brand-badge">16,000 Hz • 1-Ch PCM</span>
+</div>
+<div class="panel-body">
+<!-- Waveform Canvas -->
+<div class="waveform-box">
+<span class="waveform-tag">LIVE OSCILLOSCOPE</span>
+<canvas height="154" id="waveformCanvas" width="700"></canvas>
+<span class="waveform-state" id="waveformStatus">Microphone Idle</span>
+<div aria-hidden="true" class="scope-grid"></div><div aria-hidden="true" class="scope-axis"><span>0.0 s</span><span>0.4 s</span><span>0.8 s</span><span>1.2 s</span></div></div>
+<!-- Primary Actions -->
+<div class="controls-row">
+<button class="btn btn-primary" id="recordBtn">
+<svg fill="none" height="16" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24" width="16">
+<circle cx="12" cy="12" r="10"></circle>
+<circle cx="12" cy="12" fill="currentColor" r="4"></circle>
+</svg>
+<span id="recordBtnText">Record 1.2s Keyword</span>
+</button>
+<button class="btn btn-outline" id="streamToggleBtn">
+<svg fill="none" height="16" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24" width="16">
+<polygon points="5 3 19 12 5 21 5 3"></polygon>
+</svg>
+<span id="streamBtnText">Continuous Stream Mode</span>
+</button>
+</div>
+<!-- Quick Test Samples -->
+<div class="samples-section">
+<span class="section-label">Try a recorded command</span>
+<div class="sample-grid" id="sampleGrid">
+<button class="sample-chip" data-word="yes">yes</button>
+<button class="sample-chip" data-word="no">no</button>
+<button class="sample-chip" data-word="stop">stop</button>
+<button class="sample-chip" data-word="go">go</button>
+<button class="sample-chip" data-word="up">up</button>
+<button class="sample-chip" data-word="down">down</button>
+<button class="sample-chip" data-word="left">left</button>
+<button class="sample-chip" data-word="right">right</button>
+<button class="sample-chip" data-word="on">on</button>
+<button class="sample-chip" data-word="off">off</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Right: Neural Telemetry & Confidence Radar -->
+<div class="panel classification">
+<div class="module-number">02 / INFERENCE</div><div class="panel-header">
+<span class="panel-title">Neural Classification</span>
+<span class="brand-badge" id="latencyBadge">-- ms</span>
+</div>
+<div class="panel-body">
+<!-- Top Result Spotlight -->
+<div class="spotlight-box"><div aria-hidden="true" class="signal-orbit"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="spotlight-caption">Predicted Class</div>
+<div class="spotlight-word" id="topClassWord">READY</div>
+<div class="spotlight-confidence" id="topClassConf">Awaiting Audio Input</div>
+</div>
+<!-- Hardware Telemetry -->
+
+<!-- 12-Class Probability Distribution -->
+
+
+</div>
+</div>
+</div><section class="distribution feature-card"><div class="module-number">03 / MODEL OUTPUT</div><div class="feature-heading"><h3>Every possible word.</h3><p>Live class probabilities from the neural engine.</p></div><div class="prob-list" id="probList">
+<!-- Rendered via JS -->
+</div></section><section class="engine-strip feature-card"><div class="module-number">04 / ENGINE TELEMETRY</div><div class="telemetry-list">
+<div class="telemetry-row">
+<span class="telemetry-key">Model</span>
+<span class="telemetry-val">BC-ResNet-3</span>
+</div>
+<div class="telemetry-row">
+<span class="telemetry-key">Quantization</span>
+<span class="telemetry-val">INT8 ONNX (140.5 KB)</span>
+</div>
+<div class="telemetry-row">
+<span class="telemetry-key">Execution Provider</span>
+<span class="telemetry-val">WASM / SIMD</span>
+</div>
+<div class="telemetry-row">
+<span class="telemetry-key">Pre-Roll Window</span>
+<span class="telemetry-val">200 ms</span>
+</div>
+</div></section>
+</div>
+</main>
+<!-- Minimal Footer -->
+<footer class="site-footer">
+<div class="footer-inner">
+<span>AeroVoice KWS • Problem ID: SIH26172 (ISRO)</span>
+<span>Engineered for Edge Microcontrollers (≤256 KB RAM)</span>
+</div>
+</footer>
+<script src="app.js"></script>
+<script src="chapters.js"></script><script src="experience.js"></script></body>
+</html>
