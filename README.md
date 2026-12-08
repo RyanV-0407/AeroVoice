@@ -86,7 +86,7 @@
 
 | Model | Params | INT8 Size | GSC-v2 Top-1 | Latency (CPU / Cortex-M4) |
 | :--- | :---: | :---: | :---: | :---: |
-| **BC-ResNet-3** | **21.5 K** | **38 KB** | **97.8%** | **3.2 ms / 28 ms** |
+| **BC-ResNet-3 (Ours)** | **21.5 K** | **140.5 KB** | **92.07%** | **11.57 ms (ONNX)** |
 | **BC-ResNet-1** | 8.2 K | 18 KB | 96.8% | 1.8 ms / 14 ms |
 | **DS-CNN-S** | 24.1 K | 42 KB | 94.6% | 2.4 ms / 22 ms |
 | **DS-CNN-M** | 140.2 K | 165 KB | 95.8% | 6.8 ms / 64 ms |
