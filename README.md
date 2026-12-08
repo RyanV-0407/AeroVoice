@@ -80,7 +80,9 @@
 
 ---
 
-## Model Comparison
+## Published Literature Baselines (GSC-v2 Reference)
+
+> Reference numbers from KWS literature for comparison. Our exported end-to-end INT8 ONNX model (`kws_e2e.onnx`, including the Conv1D Mel-Spectrogram front-end) measures **`140.5 KB`**, **`92.07%` Top-1** (`96.34%` Top-2) on **3,883 speaker-disjoint samples**, and **`11.57 ms`** median latency.
 
 | Model | Params | INT8 Size | GSC-v2 Top-1 | Latency (CPU / Cortex-M4) |
 | :--- | :---: | :---: | :---: | :---: |
