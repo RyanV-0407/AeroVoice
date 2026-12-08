@@ -1,52 +1,66 @@
-# 🎙️ AeroVoice — Edge Keyword Spotting System (SIH26172)
+<div align="center">
 
-> **Sub-20ms, 100% Client-Side & Edge-Ready Keyword Spotting** powered by **INT8 BC-ResNet-3** (`140.5 KB` ONNX) with a cinematic multi-page web studio.
+# AeroVoice
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3b82f6?style=flat-square)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-ef4444?style=flat-square)](https://pytorch.org/)
-[![ONNX Runtime Web](https://img.shields.io/badge/ONNX%20Runtime-Web%201.20.1-10b981?style=flat-square)](https://onnxruntime.ai/)
-[![Hardware Budget](https://img.shields.io/badge/Hardware%20Budget-%3C256KB%20RAM%20%7C%20%3C50ms-f59e0b?style=flat-square)]()
-[![Vercel Ready](https://img.shields.io/badge/Deploy-Vercel%20Ready-000000?style=flat-square&logo=vercel)](vercel.json)
+**Sub-20ms Client-Side Keyword Spotting (`BC-ResNet-3` · `140.5 KB` INT8 ONNX)**
 
----
+[**Live Demo → aerovoice.vercel.app**](https://aerovoice.vercel.app)
 
-## ✨ Web Application (`public/`)
+[![Live](https://img.shields.io/badge/Live-aerovoice.vercel.app-000000?style=for-the-badge&logo=vercel)](https://aerovoice.vercel.app)
+[![ONNX Runtime Web](https://img.shields.io/badge/ONNX_Runtime-Web_1.20.1-10b981?style=for-the-badge)](https://onnxruntime.ai/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-ef4444?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
-The frontend runs **100% client-side** in the browser via **ONNX Runtime Web** with zero backend dependencies:
-
-| Page | File | Description |
-| :--- | :--- | :--- |
-| **Home** | [`public/index.html`](public/index.html) | Cinematic landing experience with scroll-driven chapters and interactive audio visuals |
-| **Testing Studio** | [`public/studio.html`](public/studio.html) | Live microphone recording (1.2s push-to-talk), continuous streaming, prerecorded samples, confidence meters, and latency telemetry |
-| **Benchmarks** | [`public/benchmarks.html`](public/benchmarks.html) | Speaker-disjoint evaluation metrics, confusion matrix, latency distribution, and hardware budget compliance |
-| **Architecture** | [`public/architecture.html`](public/architecture.html) | BC-ResNet-3 pipeline, Conv1D Mel-Spectrogram front-end, and architecture comparison |
-
-### Run Locally
-```powershell
-python -m http.server 8000 --directory public
-```
-Open **`http://localhost:8000`** (or **`http://localhost:8000/studio.html`** for the live testing studio).
-
-### Deploy to Vercel
-`vercel.json` is pre-configured with `cleanUrls: true`, security headers, and immutable caching for `/model/*`:
-```powershell
-vercel --prod
-```
+</div>
 
 ---
 
-## 📊 Model & Benchmark Results
+<table>
+<tr>
+<td width="50%" valign="top">
 
-Evaluated across **3,883 speaker-disjoint test samples** on **10 target keywords** (`yes`, `no`, `up`, `down`, `left`, `right`, `on`, `off`, `stop`, `go`) + `unknown` + `silence`:
+### 🎙️ Live Testing Studio
+- **1.2s Push-to-Talk** & **Continuous Stream** mic modes
+- **10 Target Keywords** (`yes`, `no`, `up`, `down`, `left`, `right`, `on`, `off`, `stop`, `go`)
+- Real-time waveform, confidence meters & inference latency
+- [**Open Studio →**](https://aerovoice.vercel.app/studio)
 
-| Metric | Value | Target Budget |
-| :--- | :---: | :---: |
-| **Top-1 Target Accuracy** | **92.07%** | — |
-| **Top-2 Recognition Accuracy** | **96.34%** | — |
-| **Quantized Model Size (INT8 ONNX)** | **140.5 KB** | `< 256 KB` |
-| **Median Latency ($P_{50}$)** | **11.57 ms** | `< 50 ms` |
+</td>
+<td width="50%" valign="top">
 
-### Architecture Comparison
+### ⚡ Edge Hardware Budget
+- **Model Size:** `140.5 KB` INT8 ONNX (`< 256 KB` target)
+- **Median Latency ($P_{50}$):** `11.57 ms` (`< 50 ms` target)
+- **Top-1 Accuracy:** `92.07%` (3,883 speaker-disjoint samples)
+- **Top-2 Accuracy:** `96.34%`
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 📊 Benchmarks
+- Speaker-disjoint evaluation across unseen speakers
+- Confusion matrix & latency distribution plots
+- Hardware budget compliance breakdown
+- [**View Benchmarks →**](https://aerovoice.vercel.app/benchmarks)
+
+</td>
+<td width="50%" valign="top">
+
+### 🧠 Architecture
+- **BC-ResNet-3** (`21.5K` params) with Conv1D Mel-Spectrogram front-end
+- Side-by-side comparison vs `BC-ResNet-1`, `DS-CNN`, and `KWT-1`
+- Zero-backend browser inference via WebAssembly
+- [**Explore Architecture →**](https://aerovoice.vercel.app/architecture)
+
+</td>
+</tr>
+</table>
+
+---
+
+## Model Comparison
 
 | Model | Params | INT8 Size | GSC-v2 Top-1 | Latency (CPU / Cortex-M4) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -56,42 +70,29 @@ Evaluated across **3,883 speaker-disjoint test samples** on **10 target keywords
 | **DS-CNN-M** | 140.2 K | 165 KB | 95.8% | 6.8 ms / 64 ms |
 | **KWT-1** | 607.0 K | 680 KB | 97.7% | 18.5 ms / OOM |
 
-![Confusion Matrix](assets/confusion_matrix.png)
-![Latency Distribution](assets/latency_distribution.png)
+---
+
+## Visuals
+
+<p align="center">
+  <img src="assets/confusion_matrix.png" width="48%" alt="Confusion Matrix" />
+  <img src="assets/latency_distribution.png" width="48%" alt="Latency Distribution" />
+</p>
 
 ---
 
-## 🛠️ Python Training & CLI Tools
+## Run Locally
 
 ```powershell
-# Interactive microphone test in terminal
-.\.venv_gpu\Scripts\python.exe interactive_test.py
-
-# Evaluate keyword accuracy
-.\.venv_gpu\Scripts\python.exe eval_keywords.py
-
-# Quantize / export model
-.\.venv_gpu\Scripts\python.exe quantize.py
+python -m http.server 8000 --directory public
 ```
 
----
+Open `http://localhost:8000` in your browser.
 
-## 📁 Project Structure
+### Python CLI Tools
 
-```text
-├── public/                 # Vercel static web app (HTML, CSS, JS, ONNX model, WAV samples)
-│   ├── index.html          # Cinematic homepage
-│   ├── studio.html         # Live KWS testing studio
-│   ├── benchmarks.html     # Benchmark & hardware compliance
-│   ├── architecture.html   # Model architecture & comparison
-│   ├── app.js              # ONNX Runtime Web inference & mic capture
-│   ├── model/kws_e2e.onnx  # INT8 quantized BC-ResNet-3 (140.5 KB)
-│   └── samples/            # Prerecorded 16kHz WAV keyword samples
-├── train.py                # Model training
-├── fine_tune.py            # Fine-tuning
-├── quantize.py             # INT8 quantization & ONNX export
-├── eval_keywords.py        # Speaker-disjoint evaluation
-├── interactive_test.py     # Terminal microphone testing
-├── generate_plots.py       # Benchmark plot generation
-└── vercel.json             # Vercel deployment configuration
+```powershell
+.\.venv_gpu\Scripts\python.exe interactive_test.py   # Live terminal mic test
+.\.venv_gpu\Scripts\python.exe eval_keywords.py      # Speaker-disjoint evaluation
+.\.venv_gpu\Scripts\python.exe quantize.py           # INT8 quantization & ONNX export
 ```
