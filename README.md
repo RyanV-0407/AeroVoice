@@ -15,44 +15,64 @@
 
 ---
 
+## Overview
+
+**AeroVoice** is an edge-optimized **Keyword Spotting (KWS)** system built to detect spoken voice commands under strict embedded hardware budgets (**`< 256 KB` model footprint** and **`< 50 ms` inference latency**).
+
+### Why On-Device KWS?
+- **Zero Cloud Dependency:** Audio never leaves the device—full privacy and offline operation.
+- **Ultra-Low Latency:** `11.57 ms` median inference time vs. hundreds of milliseconds for cloud round-trips.
+- **Tiny Footprint:** `140.5 KB` INT8 quantized ONNX model runs directly in the browser via WebAssembly or on edge microcontrollers.
+
+---
+
+## Dataset & Model
+
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### 🎙️ Live Testing Studio
-- **1.2s Push-to-Talk** & **Continuous Stream** mic modes
-- **10 Target Keywords** (`yes`, `no`, `up`, `down`, `left`, `right`, `on`, `off`, `stop`, `go`)
-- Real-time waveform, confidence meters & inference latency
-- [**Open Studio →**](https://aerovoice.vercel.app/studio)
+### 📦 Dataset
+- **Source:** Google Speech Commands v2 (`16 kHz` mono PCM, 1s clips)
+- **Classes (12):**
+  - **10 Target Keywords:** `yes`, `no`, `up`, `down`, `left`, `right`, `on`, `off`, `stop`, `go`
+  - **2 Auxiliary Classes:** `unknown`, `silence`
+- **Evaluation Split:** **3,883 speaker-disjoint** test samples (strictly unseen speakers)
 
 </td>
 <td width="50%" valign="top">
 
-### ⚡ Edge Hardware Budget
-- **Model Size:** `140.5 KB` INT8 ONNX (`< 256 KB` target)
-- **Median Latency ($P_{50}$):** `11.57 ms` (`< 50 ms` target)
-- **Top-1 Accuracy:** `92.07%` (3,883 speaker-disjoint samples)
-- **Top-2 Accuracy:** `96.34%`
+### 🧠 Model (`BC-ResNet-3`)
+- **Architecture:** Broadcasted Residual Network (`21.5K` parameters)
+- **Front-End:** End-to-end Conv1D Mel-Spectrogram inside the ONNX graph (`[1, 16000]` raw PCM input)
+- **Quantization:** INT8 ONNX (`140.5 KB`, `public/model/kws_e2e.onnx`)
+- **Accuracy:** `92.07%` Top-1 · `96.34%` Top-2
 
 </td>
 </tr>
+</table>
+
+---
+
+## Studio Modes & Pages
+
+<table>
 <tr>
 <td width="50%" valign="top">
 
-### 📊 Benchmarks
-- Speaker-disjoint evaluation across unseen speakers
-- Confusion matrix & latency distribution plots
-- Hardware budget compliance breakdown
-- [**View Benchmarks →**](https://aerovoice.vercel.app/benchmarks)
+### 🎙️ Testing Studio ([`/studio`](https://aerovoice.vercel.app/studio))
+- **Push-to-Talk (1.2s):** Records a 1.2s microphone clip, auto-gains, and predicts the keyword.
+- **Continuous Stream:** Real-time sliding-window microphone inference with live waveform and confidence bars.
+- **Prerecorded Samples:** One-click inference on bundled `16 kHz` WAV samples.
 
 </td>
 <td width="50%" valign="top">
 
-### 🧠 Architecture
-- **BC-ResNet-3** (`21.5K` params) with Conv1D Mel-Spectrogram front-end
-- Side-by-side comparison vs `BC-ResNet-1`, `DS-CNN`, and `KWT-1`
-- Zero-backend browser inference via WebAssembly
-- [**Explore Architecture →**](https://aerovoice.vercel.app/architecture)
+### 🌐 Web Pages
+- [**Home**](https://aerovoice.vercel.app) — Scroll-driven overview & interactive audio visuals
+- [**Testing Studio**](https://aerovoice.vercel.app/studio) — Live mic & sample inference
+- [**Benchmarks**](https://aerovoice.vercel.app/benchmarks) — Speaker-disjoint metrics & hardware budget compliance
+- [**Architecture**](https://aerovoice.vercel.app/architecture) — BC-ResNet-3 pipeline & model comparison
 
 </td>
 </tr>
